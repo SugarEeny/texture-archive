@@ -1,0 +1,46 @@
+name: 不具合の報告
+description: 動くはずのものが動かないとき
+body:
+  - type: markdown
+    attributes:
+      value: |
+        個人が作っているため、**返信や修正は約束できません**。
+        機能の要望は [Discussions の Ideas](https://github.com/SugarEeny/texture-archive/discussions/categories/ideas) へ書いてください。使い方の質問は受け付けていません。
+        作品の題名や画像、トークンやパスワード、家の IP アドレスなど、人に見せたくないものを貼らないよう気を付けてください。
+  - type: textarea
+    id: what
+    attributes:
+      label: 起きていること
+      description: どうなるはずだったかも書いてください
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現する手順
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 使っている版
+      description: イメージのタグ（v1.0.0 など）
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 動かしている環境
+      placeholder: Ubuntu 24.04 + Docker / iPhone の Safari で表示
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: ログ
+      description: docker compose logs --tail=100 texture-archive の、関係しそうな部分
+      render: text

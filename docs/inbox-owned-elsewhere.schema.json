@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "texture-archive 別のサイトで持っている作品の照会ボディ（owned-elsewhere query）",
+  "description": "これは生成物です。直接編集せず `npm run inbox:schema` で再生成してください。\n生成元: server/helpers/inbox/ownedElsewhere/ownedElsewhereSchema.ts の ownedElsewhereQuerySchema（POST /api/inbox/owned-elsewhere）。\nブラウザ拡張が POST する封筒の形（＝送る側が満たすべき形）を表します。\n1 回の照会は作品 1〜50 件。応答は works と同じ順の results です（金額は返しません）。\nplatform / externalId / title は必須で、他の項目は分かるものだけ送ってください。\n各文字列は採録の投函と同じ制約（前後の空白は除かれ、空文字は不可、200 文字以内）です。",
+  "type": "object",
+  "properties": {
+    "works": {
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "description": "照会元のサイトの名前。採録の投函（platform）と同じ名前を送る",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "externalId": {
+            "description": "サイトが発行する商品 ID",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "title": {
+            "description": "商品の題名。サイトの表記のまま送る",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "publisher": {
+            "description": "サークル・出版社の名前",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "publisherExternalId": {
+            "description": "publisher のサイト上の ID",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "primaryCreator": {
+            "description": "作品全体の代表者の名前",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "primaryCreatorExternalId": {
+            "description": "primaryCreator のサイト上の ID",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "creators": {
+            "description": "作者候補。name と、サイト上の役割表記 sourceRole の組",
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "sourceRole": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": ["name", "sourceRole"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["platform", "externalId", "title"],
+        "additionalProperties": false
+      },
+      "description": "照会する作品。1〜50 件"
+    }
+  },
+  "required": ["works"],
+  "additionalProperties": false
+}

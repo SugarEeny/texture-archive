@@ -1,0 +1,109 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { FilterMultiPills } from './FilterMultiPills';
+import type { OptionView } from '@/utils/masterFilter/masterFilterLabels';
+
+const options: OptionView[] = [
+  { id: '1', label: 'イラスト', missing: false },
+  { id: '2', label: '声優', missing: false },
+  { id: '3', label: '原作', missing: false }
+];
+
+describe('FilterMultiPills', () => {
+  it('候補それぞれを aria-pressed 付きのピルとして描画する', () => {
+    render(
+      <FilterMultiPills label='役割' options={options} selectedIds={['2']} onToggle={vi.fn()} />
+    );
+    expect(screen.getByRole('button', { name: 'イラスト' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    expect(screen.getByRole('button', { name: '声優' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('ピルをクリックすると onToggle(id) が呼ばれる', async () => {
+    const onToggle = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <FilterMultiPills label='役割' options={options} selectedIds={[]} onToggle={onToggle} />
+    );
+    await user.click(screen.getByRole('button', { name: 'イラスト' }));
+    expect(onToggle).toHaveBeenCalledWith('1');
+  });
+
+  it('missing なピルはアクセシブルな名前に「削除済み」が含まれる', () => {
+    const withMissing: OptionView[] = [...options, { id: '99', label: '幽霊役', missing: true }];
+    render(
+      <FilterMultiPills
+        label='役割'
+        options={withMissing}
+        selectedIds={['99']}
+        onToggle={vi.fn()}
+      />
+    );
+    expect(screen.getByRole('button', { name: /幽霊役.*削除済み/ })).toBeInTheDocument();
+  });
+
+  it('searchable のとき検索欄が表示され、入力すると候補が絞れる（大小文字を畳む）', async () => {
+    const enOptions: OptionView[] = [
+      { id: '1', label: 'DLsite', missing: false },
+      { id: '2', label: 'Fantia', missing: false }
+    ];
+    const user = userEvent.setup();
+    render(
+      <FilterMultiPills
+        label='プラットフォーム'
+        options={enOptions}
+        selectedIds={[]}
+        onToggle={vi.fn()}
+        searchable
+      />
+    );
+    expect(screen.getByRole('button', { name: 'DLsite' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fantia' })).toBeInTheDocument();
+
+    await user.type(screen.getByRole('textbox'), 'fan');
+    expect(screen.queryByRole('button', { name: 'DLsite' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fantia' })).toBeInTheDocument();
+  });
+
+  it('ひらがなの検索語でカタカナの候補に当たる', async () => {
+    const user = userEvent.setup();
+    render(
+      <FilterMultiPills
+        label='役割'
+        options={options}
+        selectedIds={[]}
+        onToggle={vi.fn()}
+        searchable
+      />
+    );
+    await user.type(screen.getByRole('textbox'), 'いらすと');
+    expect(screen.getByRole('button', { name: 'イラスト' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '声優' })).not.toBeInTheDocument();
+  });
+
+  it('選択中の候補は検索語に当たらなくても出し続ける', async () => {
+    const user = userEvent.setup();
+    render(
+      <FilterMultiPills
+        label='役割'
+        options={options}
+        selectedIds={['2']}
+        onToggle={vi.fn()}
+        searchable
+      />
+    );
+    await user.type(screen.getByRole('textbox'), 'イラスト');
+    expect(screen.getByRole('button', { name: 'イラスト' })).toBeInTheDocument();
+    // 選択中の「声優」は検索語「イラスト」に当たらないが表示され続ける
+    expect(screen.getByRole('button', { name: '声優' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '原作' })).not.toBeInTheDocument();
+  });
+
+  it('searchable を指定しなければ検索欄は表示されない', () => {
+    render(<FilterMultiPills label='役割' options={options} selectedIds={[]} onToggle={vi.fn()} />);
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+});

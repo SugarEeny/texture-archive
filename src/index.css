@@ -1,0 +1,849 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/Manrope-variable.woff2') format('woff2-variations');
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+/* ===== Dark mode via .dark class ===== */
+@custom-variant dark (&:is(.dark *));
+
+/* ===== タッチ端末（hover 不可）向けバリアント ===== */
+@custom-variant touch (@media (hover: none));
+
+/* ===== 作品一覧のグリッド/リスト =====
+   列数は CSS 変数で受け取り、SP/TB/PC のティア判定はここのメディアクエリが行う
+   （JS 側に resize 監視を持たせないため）。境界は Tailwind の sm / lg と一致。
+   幅モードのときは JS が 3 変数へ同じ実測列数を入れるのでメディアクエリは無害化される。
+   gap は card 表示なら contentsView.ts の CONTENTS_VIEW_GAP_PX（固定16px）、
+   tile 表示ならユーザー設定の gapPx（resolveEffectiveGapPx が解決）と一致させること。
+   list/compact 表示は resolveViewVars が --ta-cols-* を全て 1・--ta-view-gap を 0px にする
+   （行を隙間なく積む。区切りは行側の border-b が担当） */
+.ta-content-grid {
+  display: grid;
+  gap: var(--ta-view-gap, 1rem);
+  grid-template-columns: repeat(var(--ta-cols-sp, 1), minmax(0, 1fr));
+}
+@media (min-width: 640px) {
+  .ta-content-grid {
+    grid-template-columns: repeat(var(--ta-cols-tb, 2), minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .ta-content-grid {
+    grid-template-columns: repeat(var(--ta-cols-pc, 3), minmax(0, 1fr));
+  }
+}
+
+/* サムネイル画像の収め方。--ta-thumb-fit は resolveViewVars がグリッドルートへ載せる。
+   カード / リスト / コンパクトで共通の1値。変数が無い文脈（単体レンダー等）は cover へ落ちる。
+   Tailwind v4 は object-cover 等を @layer utilities に置くため、レイヤー外のこのルールが優先される。 */
+.ta-thumb-fit {
+  object-fit: var(--ta-thumb-fit, cover);
+}
+
+/* タイル表示の角丸。--ta-tile-radius は resolveViewVars が TILE_RADIUS_PX から解決して載せる。
+   .ta-thumb-fit と同じ理由でレイヤー外に置く（Tailwind v4 の rounded-* は @layer utilities）。 */
+.ta-tile-radius {
+  border-radius: var(--ta-tile-radius, 8px);
+}
+
+/* shadcn（src/components/ui/）のコントロール類の角丸を、コントロールの基準値
+   --radius-lg（8px）へ寄せる。shadcn 標準の rounded-md は新スケールで 6px になるが、
+   6px は使用禁止値（docs/design_system.md §4）。ui/ は直接編集できないためここから当てる。
+
+   向き先が --radius-xl(12px) でないのは、12px が「面」の値だから。コントロールが
+   カードと同じ丸みを持つと階層が潰れる。
+
+   [class~='rounded-md'] で絞るのは「呼び出し側が角丸を上書きしていない要素だけ」に当てるため。
+   shadcn は cn()（tailwind-merge）で className を合成するので、呼び出し側が rounded-full /
+   rounded-none / rounded-xl を渡すと基底の rounded-md はクラス列から除去され、このルールも外れる
+   （例: AudioTransportBar の rounded-full な再生ボタン、SearchInput の rounded-none なボタン）。
+   この「後勝ちで rounded-md が消える」前提は src/lib/utils.test.ts で固定している
+   （テストが見ているのは cn() の文字列挙動なので、向き先のトークンを変えても落ちない）。
+
+   .ta-thumb-fit と同じ理由でレイヤー外に置く（Tailwind v4 の rounded-* は @layer utilities）。 */
+[data-slot][class~='rounded-md'] {
+  border-radius: var(--radius-lg);
+}
+
+/* shadcn のフォーカスリングを outline へ寄せる。
+   ui/ は npx shadcn add 管理で直接編集できず、focus-visible:ring-[3px] が 10 ファイル、
+   ring-ring が 14 ファイルに埋まっている。ring 系は cn()（tailwind-merge）でも
+   打ち消せない（呼び出し側が別の ring を足しても合成されるだけ）ため、ここから一括で当てる。
+
+   box-shadow を none にせず --tw-ring-color を透明にするのは、Tailwind v4 の ring が
+   box-shadow へ合成されるため。none にすると同じ要素の shadow-* まで巻き添えで消える。
+
+   非フォーカス要素（Card / Badge 等の data-slot）は :focus-visible に一致しないので無害。 */
+[data-slot]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  --tw-ring-color: transparent;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* グリッドルート自身の外周余白。タイル表示のときだけ tile.gapPx が入り、タイル間の余白と
+   外周の隙間を揃える（card/list/compact は 0px。ContentsPage.tsx 側の固定 1.25rem のまま）。
+   左右のみ safe-area を考慮する（AppLayout のサイドバー同様、上下は考慮不要）。
+   resolveViewVars（contentsView.ts）が --ta-view-outer-pad を解決する。 */
+.ta-view-outer-pad {
+  padding-block: var(--ta-view-outer-pad, 0px);
+  padding-left: max(0px, calc(var(--ta-view-outer-pad, 0px) - env(safe-area-inset-left)));
+  padding-right: max(0px, calc(var(--ta-view-outer-pad, 0px) - env(safe-area-inset-right)));
+}
+
+/* ===== shadcn/ui CSS Variables ===== */
+:root {
+  /* 温グレー軸（hue 70 / chroma 0.004）。純グレーは使わない。
+     値の根拠とコントラストの検算は docs/design_system.md §1 */
+  --background: oklch(0.975 0.004 70);
+  --foreground: oklch(0.205 0.004 70);
+  --card: oklch(0.995 0.004 70);
+  --card-foreground: oklch(0.205 0.004 70);
+  --popover: oklch(0.995 0.004 70);
+  --popover-foreground: oklch(0.205 0.004 70);
+  /* アクセント。shadcn 語彙では --primary がブランド色、--accent はホバー面。
+     chroma は 0.045（琴色 0.11 から落とした低彩度）。強すぎる印象を抑えつつ、
+     選択中とホバーを明度だけで分ける必要が出る無彩色の手前で止めている
+     （docs/design-system/accent-compare.html に3案の比較がある） */
+  --primary: oklch(0.45 0.045 74);
+  --primary-foreground: oklch(0.995 0.004 70);
+  /* 選択中・現在地の面。従来 bg-primary/10〜/20 で表現していたものの置き換え先 */
+  --primary-soft: oklch(0.955 0.02 74);
+  --secondary: oklch(0.945 0.004 70);
+  --secondary-foreground: oklch(0.205 0.004 70);
+  --muted: oklch(0.938 0.004 70);
+  --muted-foreground: oklch(0.505 0.004 70);
+  --accent: oklch(0.918 0.004 70);
+  --accent-foreground: oklch(0.205 0.004 70);
+  --border: oklch(0.895 0.004 70);
+  /* outline ボタンの枠・破線枠。--border では淡すぎる場面用 */
+  --border-strong: oklch(0.845 0.004 70);
+  --input: oklch(0.895 0.004 70);
+  --ring: oklch(0.45 0.045 74);
+  /* 意味色。アクセントとは別枠（docs/design_system.md §1.4）。
+     暖色が3つ並ぶため色相を等間隔に離してある: accent 74 / warning 50 / destructive 27。
+     役割も「アクセントは面 / 警告は枠」で分ける */
+  --destructive: oklch(0.52 0.19 27);
+  /* destructive 13% を card に重ねた不透明色（sRGB 合成）。文字 --destructive とのコントラスト 4.84 */
+  --destructive-soft: oklch(0.926 0.024 24);
+  --warning: oklch(0.54 0.16 50);
+  --warning-soft: oklch(0.955 0.032 50);
+  --success: oklch(0.52 0.13 150);
+  --success-soft: oklch(0.955 0.03 150);
+  /* 作品画像の上に乗るもの（docs/design_system.md §1.5）。
+     ここだけテーマに追従させない（.dark でも上書きしないのが正）。
+     暗いスクリムか任意の絵の上に載るので、実体は「ダーク側の値を固定したもの」。
+     ライトの値（例 --warning #b44a00）を黒スクリムに載せると読めなくなる。 */
+  --on-art-scrim: rgb(0 0 0 / 0.62);
+  --on-art-track: rgb(0 0 0 / 0.35);
+  --on-art-fg: #ffffff;
+  --on-art-accent: #c3ad92;
+  --on-art-warning: #ff9f61;
+  --on-art-danger: #f66d67;
+  /* 年齢区分バッジの地（白文字を載せる塗り）。--on-art-danger は文字・枠用で、面にすると白文字が 2.88:1。
+     ライトの --destructive と同値を固定する（白文字 6.08:1） */
+  --on-art-danger-bg: #be2323;
+  /* 反転チップ（新着など、種別バッジの暗い地と見分けたいもの）。縁は ring で添える。
+     半透明の --on-art-track だと絵の色が透けて縁の色が絵ごとに変わるので、白い絵の上での見え方（#a6a6a6）に固定する */
+  --on-art-inverse-bg: #ffffff;
+  --on-art-inverse-fg: #181715;
+  --on-art-inverse-ring: #a6a6a6;
+  /* ロゴそのものの色（public/icons/icon.svg と同値）。ロゴを描く所だけで使い、アクセントには使わない。
+     .dark / .mono でも上書きしないのが正（docs/design_system.md §7.10） */
+  --logo-ring: #dfa32a;
+  --logo-cell: #8e8e93;
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  /* 角丸のはしごの基点。sm=4px(バッジ) / lg=8px(コントロール) / xl=12px(面) が
+     それぞれ持ち場を持つ。md=6px は使用禁止（docs/design_system.md §4） */
+  --radius: 0.5rem;
+  /* サイドバーは「浮いた面」なので card と同値。別トークンとして残すのは
+     shadcn の sidebar 系コンポーネントが参照するため */
+  --sidebar: oklch(0.995 0.004 70);
+  --sidebar-foreground: oklch(0.205 0.004 70);
+  --sidebar-primary: oklch(0.45 0.045 74);
+  --sidebar-primary-foreground: oklch(0.995 0.004 70);
+  --sidebar-accent: oklch(0.918 0.004 70);
+  --sidebar-accent-foreground: oklch(0.205 0.004 70);
+  --sidebar-border: oklch(0.895 0.004 70);
+  --sidebar-ring: oklch(0.45 0.045 74);
+  /* JS（useAppViewportHeight）が上書きするまでのフォールバック */
+  --app-height: 100dvh;
+  /* ビューアー safe-area 変数: CSS 回転時に useRotateFullscreen がリマップして上書きする */
+  --viewer-safe-top: env(safe-area-inset-top);
+  --viewer-safe-right: env(safe-area-inset-right);
+  --viewer-safe-bottom: env(safe-area-inset-bottom);
+  --viewer-safe-left: env(safe-area-inset-left);
+  /* ボトムタブバー（スマホのみ）の高さ。出ている間だけ AppLayout が実値へ上書きする */
+  --ta-bottom-nav-h: 0px;
+}
+
+.dark {
+  --background: oklch(0.155 0.004 70);
+  --foreground: oklch(0.965 0.004 70);
+  --card: oklch(0.198 0.004 70);
+  --card-foreground: oklch(0.965 0.004 70);
+  --popover: oklch(0.198 0.004 70);
+  --popover-foreground: oklch(0.965 0.004 70);
+  --primary: oklch(0.76 0.045 74);
+  --primary-foreground: oklch(0.155 0.004 70);
+  --primary-soft: oklch(0.315 0.02 74);
+  --secondary: oklch(0.268 0.004 70);
+  --secondary-foreground: oklch(0.965 0.004 70);
+  --muted: oklch(0.248 0.004 70);
+  --muted-foreground: oklch(0.705 0.004 70);
+  --accent: oklch(0.285 0.004 70);
+  --accent-foreground: oklch(0.965 0.004 70);
+  /* 半透明の白ではなく実色にする。半透明だと下地（card / background / モーダル）ごとに
+     見え方が変わり、同じ border が場所によって濃さを変えてしまう */
+  --border: oklch(0.3 0.004 70);
+  --border-strong: oklch(0.38 0.004 70);
+  --input: oklch(0.3 0.004 70);
+  --ring: oklch(0.76 0.045 74);
+  --destructive: oklch(0.7 0.17 25);
+  --destructive-soft: oklch(0.27 0.03 27);
+  --warning: oklch(0.79 0.14 52);
+  --warning-soft: oklch(0.27 0.045 50);
+  --success: oklch(0.75 0.14 155);
+  --success-soft: oklch(0.26 0.04 152);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.198 0.004 70);
+  --sidebar-foreground: oklch(0.965 0.004 70);
+  --sidebar-primary: oklch(0.76 0.045 74);
+  --sidebar-primary-foreground: oklch(0.155 0.004 70);
+  --sidebar-accent: oklch(0.285 0.004 70);
+  --sidebar-accent-foreground: oklch(0.965 0.004 70);
+  --sidebar-border: oklch(0.3 0.004 70);
+  --sidebar-ring: oklch(0.76 0.045 74);
+}
+
+/* ===== モノクロ配色（<html> の .mono。明るさの .dark とは独立した軸） =====
+   面の明度の段差は上の値のまま chroma だけ 0 にし、アクセントを黒 / 白にする。
+   意味色（destructive / warning / success）とチャート色は色を残すので上書きしない。
+   .mono は .dark より後ろに置くため、.mono.dark で同じトークンを全て張り直す
+   （片方だけ足すとモノクロのダークにライトの値が漏れる）。docs/design_system.md §1.7
+   子孫の .dark（常に暗い面を標準トークンで描く読了画面など）にも .mono .dark で当てる */
+.mono {
+  --background: oklch(0.975 0 0);
+  --foreground: oklch(0.205 0 0);
+  --card: oklch(0.995 0 0);
+  --card-foreground: oklch(0.205 0 0);
+  --popover: oklch(0.995 0 0);
+  --popover-foreground: oklch(0.205 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.995 0 0);
+  /* 色相で区別できない分、明度を現行（0.955）より沈めて選択中を面で見せる */
+  --primary-soft: oklch(0.935 0 0);
+  --secondary: oklch(0.945 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.938 0 0);
+  --muted-foreground: oklch(0.505 0 0);
+  --accent: oklch(0.918 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --border: oklch(0.895 0 0);
+  --border-strong: oklch(0.845 0 0);
+  --input: oklch(0.895 0 0);
+  --ring: oklch(0.205 0 0);
+  /* 作品画像の上はテーマに追従しないので .mono.dark では張り直さない */
+  --on-art-accent: oklch(0.87 0 0);
+  --sidebar: oklch(0.995 0 0);
+  --sidebar-foreground: oklch(0.205 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.995 0 0);
+  --sidebar-accent: oklch(0.918 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.895 0 0);
+  --sidebar-ring: oklch(0.205 0 0);
+}
+
+.mono.dark,
+.mono .dark {
+  --background: oklch(0.155 0 0);
+  --foreground: oklch(0.965 0 0);
+  --card: oklch(0.198 0 0);
+  --card-foreground: oklch(0.965 0 0);
+  --popover: oklch(0.198 0 0);
+  --popover-foreground: oklch(0.965 0 0);
+  --primary: oklch(0.965 0 0);
+  --primary-foreground: oklch(0.155 0 0);
+  --primary-soft: oklch(0.33 0 0);
+  --secondary: oklch(0.268 0 0);
+  --secondary-foreground: oklch(0.965 0 0);
+  --muted: oklch(0.248 0 0);
+  --muted-foreground: oklch(0.705 0 0);
+  --accent: oklch(0.285 0 0);
+  --accent-foreground: oklch(0.965 0 0);
+  --border: oklch(0.3 0 0);
+  --border-strong: oklch(0.38 0 0);
+  --input: oklch(0.3 0 0);
+  --ring: oklch(0.965 0 0);
+  --sidebar: oklch(0.198 0 0);
+  --sidebar-foreground: oklch(0.965 0 0);
+  --sidebar-primary: oklch(0.965 0 0);
+  --sidebar-primary-foreground: oklch(0.155 0 0);
+  --sidebar-accent: oklch(0.285 0 0);
+  --sidebar-accent-foreground: oklch(0.965 0 0);
+  --sidebar-border: oklch(0.3 0 0);
+  --sidebar-ring: oklch(0.965 0 0);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-on-art-scrim: var(--on-art-scrim);
+  --color-on-art-track: var(--on-art-track);
+  --color-on-art-fg: var(--on-art-fg);
+  --color-on-art-accent: var(--on-art-accent);
+  --color-on-art-warning: var(--on-art-warning);
+  --color-on-art-danger: var(--on-art-danger);
+  --color-on-art-danger-bg: var(--on-art-danger-bg);
+  --color-on-art-inverse-bg: var(--on-art-inverse-bg);
+  --color-on-art-inverse-fg: var(--on-art-inverse-fg);
+  --color-on-art-inverse-ring: var(--on-art-inverse-ring);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* 影は3値だけ（docs/design_system.md §5）。既定は flat = 影なしで、面色と 1px 枠で分ける。
+     Tailwind 既定の --shadow-sm / --shadow-lg は上書きしない。上書きすると viewer・dashboard を
+     含む37ファイルが一斉に変わり、どこが変わったか追えなくなる。既存の shadow-sm / shadow-lg は
+     画面を触るコミットの中で shadow-raised / shadow-overlay へ置き換えていく。
+     ダークでは影が見えないので、面色を1段上げる（card → muted）のが代わりになる。 */
+  --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.06), 0 1px 1px rgb(0 0 0 / 0.04);
+  --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.06);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  /* 欧文・数字は Manrope（上の @font-face で読み込み済み）、和文は端末フォントへ
+     自動でフォールバックする。Manrope は和文グリフを持たないため、和文だけが後段へ落ちる。
+     読み込んでいながら body に当てておらず、実使用が3箇所だけだった状態の是正 */
+  font-family:
+    'Manrope', 'Helvetica Neue', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI',
+    'Meiryo', system-ui, sans-serif;
+  background-color: var(--background);
+  color: var(--foreground);
+  height: 100vh;
+  height: var(
+    --app-height
+  ); /* JS(useAppViewportHeight)が画面の高さを設定。フォールバック = 100dvh */
+  overflow: hidden;
+  /* For app-like layout */
+}
+
+/* ===== iOS のステータスバータップ（→ useStatusBarScrollToTop） =====
+   iOS は window しか先頭へ戻さないので、有効な間だけ文書を 1px スクロールできる高さにする。
+   外枠（AppLayout）は fixed なので window が動いても見た目は動かない。
+   overflow-x を切るのは、画面外へ逃がした要素で横に揺れないように。
+   overscroll-behavior は文書のゴムのような伸びを止める（指で引いた分は判定側で無視する） */
+html.ta-statusbar-park {
+  overscroll-behavior: none;
+}
+html.ta-statusbar-park body {
+  height: calc(var(--app-height) + 1px);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* ===== iOS Safari: 入力フォーカス時の自動ズームを抑止 ===== */
+/* font-size 16px 未満の input にフォーカスすると iOS がズームする。タッチ端末のみ 16px に統一する。 */
+/* Tailwind v4 は text-sm 等を @layer utilities に置くため、レイヤー外のこのルールが優先される。 */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* ===== Scrollbar styling ===== */
+/* モダン標準: Chrome 121+, Firefox, Safari 26.2+ */
+/* トークン参照なのでライト / ダークの分岐は不要（変数側が切り替わる）。
+   純グレーのままだと温グレーの面の上で青く浮く */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) var(--background); /* thumb track */
+}
+
+/* 横スクロールのサムネ列（PeopleThumbnailCarousel）はバーを出さない。
+   送りボタンと端のフェードで可視化するため、行の高さを食う横バーは邪魔になる。
+   上の `*` 指定と webkit フォールバックの両方を打ち消す必要がある。 */
+.ta-no-scrollbar {
+  scrollbar-width: none;
+}
+
+.ta-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/*
+ * iOS Safari の日付 / 時刻の入力の補正（NativePickerInput。承認済みデザイン案 B）。
+ * iOS の input[type=date|time|datetime-local] は空だと何も描かず、高さ・幅も他の欄とそろわない（右へはみ出す）。
+ * -webkit-touch-callout は iOS / iPadOS の WebKit にしか無く、pointer: coarse を重ねて macOS Safari を外す。
+ * PC の Chrome などは標準で「年/月/日」とアイコンを出すので、ここに入らず二重にならない
+ */
+@supports (-webkit-touch-callout: none) {
+  @media (pointer: coarse) {
+    input.ta-native-picker {
+      -webkit-appearance: none;
+      appearance: none;
+      /* 右端の飾りのアイコンの分 */
+      padding-right: 2.25rem;
+    }
+    input.ta-native-picker::-webkit-date-and-time-value {
+      text-align: left;
+      margin: 0;
+    }
+    .ta-native-picker-placeholder,
+    .ta-native-picker-icon {
+      display: flex;
+    }
+  }
+}
+
+/* webkit フォールバック（旧 Safari など） */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--background);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted-foreground);
+}
+
+/* スクロールバー非表示ユーティリティ */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Tailwind v4 の scrollbar-none に webkit 対応を追加 */
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* ===== MarqueeText（長い名前を流す） =====
+   keyframes の % には var() を書けないので、進行度 --marquee-t（0→1）を登録して animate し、
+   停止（--marquee-pause = 停止の割合 0〜1）と移動（--marquee-shift = 負の px）は transform 側で計算する。
+   アニメーションは層（.marquee-layer）に付け、文字の列（.marquee-track）は値を引き継いで動く */
+@property --marquee-t {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@keyframes marquee {
+  from {
+    --marquee-t: 0;
+  }
+  to {
+    --marquee-t: 1;
+  }
+}
+/* 設定で流さない（useMarqueeSetting が <html> に付ける）: 視差効果を減らすときと同じく省略表示に戻す */
+html.no-marquee [data-marquee-layer] {
+  display: none;
+}
+html.no-marquee [data-marquee-base] {
+  opacity: 1 !important;
+}
+.marquee-layer {
+  /* 左端のフェードは流れている間だけ。止まっている間は 0 にして 1 文字目を薄くしない。
+     流れ始め / 1 周の終わりの 5% で 0↔12px を補間し、先頭へ戻る瞬間に急に明るくならないようにする */
+  --marquee-fade-l: calc(
+    12px *
+      clamp(
+        0,
+        min((var(--marquee-t) - var(--marquee-pause, 0)) / 0.05, (1 - var(--marquee-t)) / 0.05),
+        1
+      )
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--marquee-fade-l),
+    black calc(100% - 12px),
+    transparent
+  );
+}
+.marquee-track {
+  transform: translateX(
+    calc(
+      var(--marquee-shift, 0px) *
+        clamp(0, (var(--marquee-t) - var(--marquee-pause, 0)) / (1 - var(--marquee-pause, 0)), 1)
+    )
+  );
+}
+
+/* ===== ロゴの読み込み表示（components/common/BrandSpinner） =====
+   tilt（静止。縦の潰しと傾き）> gap（切れ目の mask ごと回る）> ring（同じ周期で逆に回る）> SVG。
+   2 つの回転が打ち消し合い、輪は止まったまま切れ目だけが動く。周期とイージングは必ず揃える */
+.brand-spinner-tilt,
+.brand-spinner-gap,
+.brand-spinner-ring {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.brand-spinner-tilt {
+  transform: rotate(-4.89deg) scaleY(0.36917);
+}
+.brand-spinner[data-variant='raised'] .brand-spinner-tilt {
+  transform: rotate(-4.89deg) scaleY(0.8);
+}
+.brand-spinner[data-variant='full'] .brand-spinner-tilt {
+  color: var(--logo-ring);
+}
+/* 切れ目の両端は 1 度ぼかす（硬い境目だとギザつく） */
+.brand-spinner-gap {
+  mask-image: conic-gradient(
+    from 310.65deg,
+    #000 0deg,
+    transparent 1deg,
+    transparent 57.6deg,
+    #000 58.6deg
+  );
+  animation: brand-spinner-turn 0.9s linear infinite;
+}
+.brand-spinner[data-variant='full'] .brand-spinner-gap {
+  mask-image: conic-gradient(
+    from 317.4deg,
+    #000 0deg,
+    transparent 1deg,
+    transparent 44.2deg,
+    #000 45.2deg
+  );
+}
+.brand-spinner-ring {
+  animation: brand-spinner-turn 0.9s linear infinite reverse;
+}
+.brand-spinner-cell {
+  position: absolute;
+  width: 25.73%;
+  height: 25.73%;
+  border-radius: 17.5%;
+  background: var(--logo-cell);
+  opacity: 0.28;
+  animation: brand-spinner-wave 1.8s ease-in-out infinite;
+}
+.brand-spinner[data-on-art] .brand-spinner-cell {
+  background: var(--on-art-fg);
+}
+.brand-spinner[data-paused],
+.brand-spinner[data-paused] * {
+  animation: none;
+}
+@keyframes brand-spinner-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes brand-spinner-wave {
+  0% {
+    opacity: 0.28;
+  }
+  25% {
+    opacity: 0.8;
+  }
+  70%,
+  100% {
+    opacity: 0.28;
+  }
+}
+@keyframes brand-spinner-pulse {
+  50% {
+    opacity: 0.4;
+  }
+}
+/* 視差効果を減らす設定: 回転と波を止め、全体の緩い明滅だけにする */
+@media (prefers-reduced-motion: reduce) {
+  .brand-spinner {
+    animation: brand-spinner-pulse 2.4s ease-in-out infinite;
+  }
+  .brand-spinner-gap,
+  .brand-spinner-ring,
+  .brand-spinner-cell {
+    animation: none;
+  }
+}
+
+/* ===== BottomSheet アニメーション ===== */
+@keyframes bottom-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes bottom-sheet-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes overlay-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* ===== 設定画面: 開いた節・検索から来た設定を目立たせる =====
+   目印は useSettingsAnchor が付け外しする。1.5 秒見せて 0.5 秒で元の色へ戻す（終わりの色は書かず、要素の色に任せる）。
+   枠の外側の角丸は「要素の角丸 + 枠までの距離」になる。どの形でも面と同じ 12px にそろえる。
+   選択肢を並べたものは枠だけにする。面も塗ると、選んでいる選択肢の色と区別できない */
+@keyframes setting-flash {
+  0%,
+  75% {
+    outline-color: var(--primary);
+    background-color: var(--setting-flash-surface);
+    /* 面を枠まで広げる */
+    box-shadow: 0 0 0 var(--setting-flash-gap) var(--setting-flash-surface);
+  }
+}
+[data-setting-flash] {
+  --setting-flash-surface: var(--primary-soft);
+  --setting-flash-gap: 4px;
+  border-radius: calc(var(--radius-xl) - var(--setting-flash-gap));
+  outline: 2px solid transparent;
+  outline-offset: var(--setting-flash-gap);
+  animation: setting-flash 2s ease-out;
+}
+/* 節は中のカードから離す */
+section[data-setting-flash] {
+  --setting-flash-gap: 8px;
+}
+/* 自分の枠を持つ行は、その枠に重ねる */
+[data-setting-flash].border {
+  --setting-flash-gap: 0px;
+}
+[data-setting-flash]:has([role='radio']) {
+  --setting-flash-surface: transparent;
+}
+
+/* ===== Radix UI ContextMenu: 閉じるアニメーション無効化 ===== */
+[data-radix-context-menu-content] {
+  animation-duration: 0ms !important;
+}
+
+/* ===== 選択モード時: サムネイルのホバーエフェクト無効化 ===== */
+[data-selection-mode='true'] img {
+  transform: none !important;
+  filter: none !important;
+}
+[data-selection-mode='true'] .content-hover-overlay {
+  display: none !important;
+}
+
+/* ===== React Grid Layout（ダッシュボードのリサイズハンドル） =====
+   RGL 素の styles.css は data-uri の背景画像でハンドルを描くため、テーマに追従できない。
+   背景画像を消して ::after の L 字ブラケットに置き換え、色はトークンで塗る。
+   通常時 --muted-foreground / ホバー時 --primary としているのは、この2つが
+   ライト・ダークの両方で明度の大小関係が反転してくれる唯一の組み合わせだから
+   （--border は淡すぎてダークで消え、--ring はライトで --muted-foreground より薄くなり
+   「ホバーで弱まる」逆転が起きる）。 */
+
+/* Base handle style */
+.react-grid-item > .react-resizable-handle {
+  position: absolute !important;
+  width: 20px !important;
+  height: 20px !important;
+  background: transparent !important;
+  background-image: none !important;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+/* Show handles on hover */
+.react-grid-item:hover > .react-resizable-handle {
+  opacity: 1;
+}
+
+/* Handle icon - corner bracket */
+.react-grid-item > .react-resizable-handle::after {
+  content: '' !important;
+  display: block !important;
+  position: absolute !important;
+  right: 3px !important;
+  bottom: 3px !important;
+  width: 5px !important;
+  height: 5px !important;
+  border-right: 2px solid var(--muted-foreground) !important;
+  border-bottom: 2px solid var(--muted-foreground) !important;
+}
+
+/* Hover effect for handles */
+.react-grid-item > .react-resizable-handle:hover::after {
+  border-color: var(--primary) !important;
+}
+
+/* Corner handles - positions and rotations */
+.react-grid-item > .react-resizable-handle-se {
+  bottom: 0;
+  right: 0;
+  cursor: se-resize;
+}
+
+.react-grid-item > .react-resizable-handle-sw {
+  bottom: 0;
+  left: 0;
+  cursor: sw-resize;
+  transform: rotate(90deg);
+}
+
+.react-grid-item > .react-resizable-handle-nw {
+  top: 0;
+  left: 0;
+  cursor: nw-resize;
+  transform: rotate(180deg);
+}
+
+.react-grid-item > .react-resizable-handle-ne {
+  top: 0;
+  right: 0;
+  cursor: ne-resize;
+  transform: rotate(270deg);
+}
+
+/* Edge handles - centered positions and rotations */
+.react-grid-item > .react-resizable-handle-w,
+.react-grid-item > .react-resizable-handle-e {
+  top: 50%;
+  margin-top: -10px;
+  cursor: ew-resize;
+}
+
+.react-grid-item > .react-resizable-handle-w {
+  left: 0;
+  transform: rotate(135deg);
+}
+
+.react-grid-item > .react-resizable-handle-e {
+  right: 0;
+  transform: rotate(315deg);
+}
+
+.react-grid-item > .react-resizable-handle-n,
+.react-grid-item > .react-resizable-handle-s {
+  left: 50%;
+  margin-left: -10px;
+  cursor: ns-resize;
+}
+
+.react-grid-item > .react-resizable-handle-n {
+  top: 0;
+  transform: rotate(225deg);
+}
+
+.react-grid-item > .react-resizable-handle-s {
+  bottom: 0;
+  transform: rotate(45deg);
+}
+
+/* ドラッグ中の着地予定地。RGL 素の styles.css は赤 (#f00) を敷くのでトークンで上書きする */
+.react-grid-item.react-grid-placeholder {
+  background: var(--primary) !important;
+  opacity: 0.12 !important;
+  border-radius: var(--radius-xl);
+  transition-duration: 100ms;
+}
+
+/* ドラッグ中のアイテムは掴んでいる感じを出すために少しだけ持ち上げる */
+.react-grid-item.react-draggable-dragging {
+  z-index: 30;
+  cursor: grabbing;
+}
+
+/* 文章ビューアー: CSS Custom Highlight API によるしおり範囲・検索ヒットのハイライト */
+::highlight(doc-bookmark) {
+  background-color: rgba(255, 214, 0, 0.28);
+}
+::highlight(doc-search) {
+  background-color: rgba(80, 160, 255, 0.28);
+}
+::highlight(doc-search-active) {
+  background-color: rgba(80, 160, 255, 0.5);
+}

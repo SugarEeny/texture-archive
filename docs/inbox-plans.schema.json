@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "texture-archive プラン一覧投函ボディ（plans envelope）",
+  "description": "これは生成物です。直接編集せず `npm run inbox:schema` で再生成してください。\n生成元: server/helpers/inbox/plans/plansSchema.ts の plansEnvelopeSchema（POST /api/inbox/plans）。\nブラウザ拡張が POST する封筒の形（＝送る側が満たすべき形）を表します。\n1 投函 = クリエイター 1 人ぶん = その人の一覧の**全体**です。この投函に無いプランは\n「一覧から消えた」と扱われるので、部分送信しないでください。\nplans は 1〜50 件（空の配列は 400。読み取りに失敗したときは送らないでください）。\n同じ投函の中の plans[].externalId の重複は 400 になります（JSON Schema には出ない検証です）。\nfee は 0 以上の整数、currency は ISO 4217 の大文字 3 文字コード（記号 ¥ は不可。\n通貨の制約は zod の refine で検証しており、JSON Schema には出ないので、送る前に満たしてください）。\nimage は base64（data: の頭は可）。この口だけ JSON 本文の上限は 16 MiB です。",
+  "type": "object",
+  "properties": {
+    "platform": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "platformType": {
+      "type": "string",
+      "enum": ["purchase", "subscription", "social_media"],
+      "description": "サイトごとに固定の値。仮登録の種別に使う（purchase = 購入 / subscription = 定額支援 / social_media = SNS）"
+    },
+    "creator": {
+      "type": "object",
+      "properties": {
+        "externalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": ["externalId", "name"],
+      "additionalProperties": false
+    },
+    "plans": {
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "fee": {
+            "type": "number",
+            "minimum": 0
+          },
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "adult": {
+            "type": "boolean"
+          },
+          "supporting": {
+            "type": "boolean"
+          },
+          "image": {
+            "type": "string",
+            "maxLength": 1400000
+          }
+        },
+        "required": ["externalId", "name", "fee", "currency"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["platform", "creator", "plans"],
+  "additionalProperties": false
+}

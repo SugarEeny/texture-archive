@@ -1,0 +1,84 @@
+# amd64 のイメージを作って GHCR へ送る。
+#
+# - 公開リポジトリ: v* のタグ（例 v0.1.0）で、配布するイメージ（:0.1.0 と :0.1 と :latest）を作る。
+#   v0.2.0-rc.1 のような試しの版は、その版の名前だけを付けて :latest は動かさない
+# - それ以外のリポジトリ（開発用）: 手で動かしたときだけ、名前の末尾に -dev を付けた別のイメージを作る。
+#   タグを push しても作らない（配布するイメージは、公開しているソースからだけ作る）
+# - 名前は小文字だけ（GHCR の決まり）。org.opencontainers.image.source でこのリポジトリに結びつける
+# - Alpine の取得元（ALPINE_MIRROR）は渡さない。GitHub の上では既定の dl-cdn で速い
+name: docker-publish
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-publish-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE_SUFFIX: ${{ github.repository != 'SugarEeny/texture-archive' && '-dev' || '' }}
+
+jobs:
+  build:
+    # 公開リポジトリではタグのとき、開発用ではタグでないとき（= 手で動かしたとき）だけ
+    if: (github.repository == 'SugarEeny/texture-archive') == (github.ref_type == 'tag')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: texture-archive
+            context: .
+          - image: texture-archive-tusd
+            context: ./third_party/tusd-mdc
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: タグと package.json の版をそろえる
+        if: github.ref_type == 'tag'
+        run: |
+          expected="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "::error::タグ $GITHUB_REF_NAME と package.json の版 $expected が違います"
+            exit 1
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/sugareeny/${{ matrix.image }}${{ env.IMAGE_SUFFIX }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ github.ref_type != 'tag' }}
+            type=sha,prefix=sha-,enable=${{ github.ref_type != 'tag' }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/amd64
+          push: true
+          # 画面に出す版（タグのときだけ）とコミット。tusd の Dockerfile は使わない
+          build-args: |
+            APP_VERSION=${{ github.ref_type == 'tag' && github.ref_name || '' }}
+            APP_COMMIT=${{ github.sha }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}

@@ -1,0 +1,31 @@
+# texture-archive — 一般の Docker（Linux など）で、配布しているイメージを動かす定義。
+# 手順は docs/install.md。TrueNAS では deploy/truenas/ を使う。
+#
+# 変えたい値は、このファイルと同じフォルダの .env に書く（無くても動く）:
+#   TA_DATA_DIR  データの置き場所（既定 ./data）。DB・作品ファイル・設定がすべて入る
+#   TA_UID / TA_GID  動かすユーザー（既定 1000）。データの置き場所の持ち主とそろえる
+#   TA_PORT  開くポート（既定 7842）
+#
+# サービス名 texture-archive / tusd は変えない（tusd の通知先と本体の中継先がこの名前を使う）
+services:
+  texture-archive:
+    image: ghcr.io/sugareeny/texture-archive:latest
+    user: '${TA_UID:-1000}:${TA_GID:-1000}'
+    ports:
+      - '${TA_PORT:-7842}:7842'
+    volumes:
+      - ${TA_DATA_DIR:-./data}:/app/data
+    # ブラウザ拡張など、画面とは別の Origin から書き込むときだけ足す（カンマ区切り）
+    # environment:
+    #   - ALLOWED_ORIGIN=chrome-extension://<ID>
+    depends_on:
+      - tusd
+    restart: unless-stopped
+
+  # アップロードの受け口。外へはポートを開かない
+  tusd:
+    image: ghcr.io/sugareeny/texture-archive-tusd:latest
+    user: '${TA_UID:-1000}:${TA_GID:-1000}'
+    volumes:
+      - ${TA_DATA_DIR:-./data}:/app/data
+    restart: unless-stopped

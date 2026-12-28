@@ -1,0 +1,38 @@
+# texture-archive — TrueNAS の Apps → Discover → Custom App → Install via YAML に貼る定義（GPU あり）
+# texture-archive.yaml に、GPU（AMD / Intel の VAAPI）を渡す 3 か所（devices / group_add / TA_VAAPI_DEVICE）を足したもの。
+# 手順は docs/deploy-truenas.md。書き換えるのは「← 書き換える」の行だけ。
+#
+# - 動かすユーザーは apps（568:568）。データの dataset の持ち主も apps にする
+# - 環境変数は無くても動く: 保存を受け付けるのは画面を開いた URL と同じホストからの要求で、
+#   ログインの Cookie は HTTPS で来たときだけ HTTPS 限定にする（docs/auth-operations.md）
+# - サービス名 texture-archive / tusd は変えない（tusd の通知先と本体の中継先がこの名前を使う）
+# - YAML の中で $ を使わない（画面の YAML で変数の展開がどう扱われるかを当てにしない）
+services:
+  texture-archive:
+    image: ghcr.io/sugareeny/texture-archive:latest
+    user: '568:568'
+    ports:
+      - '7842:7842'
+    volumes:
+      - /mnt/data/texture-archive:/app/data # ← 書き換える（データの dataset のパス）
+    # GPU をコンテナへ渡す。renderD128 は root:render なので、render グループの番号を足して開けるようにする
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - '107' # ← 書き換える（render グループの番号。Credentials → Groups で見る）
+    environment:
+      # 装置が複数あるときだけ変える
+      - TA_VAAPI_DEVICE=/dev/dri/renderD128
+      # ブラウザ拡張から書き込むときだけ、その Origin を足す（例 chrome-extension://<ID>。カンマ区切り）
+      # - ALLOWED_ORIGIN=chrome-extension://<ID>
+    depends_on:
+      - tusd
+    restart: unless-stopped
+
+  tusd:
+    image: ghcr.io/sugareeny/texture-archive-tusd:latest
+    # 本体と同じユーザー（tusd が書いたファイルを本体が .staging へ rename で移すため）
+    user: '568:568'
+    volumes:
+      - /mnt/data/texture-archive:/app/data # ← 書き換える（上と同じパス）
+    restart: unless-stopped

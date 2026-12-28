@@ -1,0 +1,18 @@
+# ==============================================================================
+# GPU（VAAPI）で動画を変換するときに重ねる追加の設定
+# ==============================================================================
+# /dev/dri の無い環境（Mac の Docker Desktop など）では起動できなくなるので、本体の
+# docker-compose.yml とは分けている。使うときは .env に次を書く（docs/deploy-truenas.md「GPU で変換する」）:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml
+#   TA_RENDER_GID=<ホストの render グループの番号>   # getent group render で見る
+
+services:
+  texture-archive:
+    devices:
+      - /dev/dri:/dev/dri
+    # コンテナは 568 で動くので、/dev/dri/renderD128（root:render）を開けるよう render の番号を足す
+    group_add:
+      - '${TA_RENDER_GID:-107}'
+    environment:
+      # 装置が複数あるときだけ変える
+      - TA_VAAPI_DEVICE=${TA_VAAPI_DEVICE:-/dev/dri/renderD128}

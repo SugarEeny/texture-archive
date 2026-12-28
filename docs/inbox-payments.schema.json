@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "texture-archive 決済履歴投函ボディ（payments envelope）",
+  "description": "これは生成物です。直接編集せず `npm run inbox:schema` で再生成してください。\n生成元: server/helpers/inbox/payments/paymentsSchema.ts の paymentsEnvelopeSchema（POST /api/inbox/payments）。\nブラウザ拡張が POST する封筒の形（＝送る側が満たすべき形）を表します。\npayments は 0〜1,000 件（空の配列は可）。決済は 1 件ずつそのまま送り、期間にはしません。\n同じ投函の中の paymentId の重複は 400 になります（JSON Schema には出ない検証です）。\npaidAt はオフセット付き（Z または +09:00）。決済日は送られた文字列のオフセットでの日付です。\namount は 0 以上の整数、currency は ISO 4217 の大文字 3 文字コード（記号 ¥ は不可。\n通貨の制約と extra の合計サイズ・キー数の上限は zod の refine で検証しており、\nJSON Schema には出ないので、送る前に満たしてください）。",
+  "type": "object",
+  "properties": {
+    "platform": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "platformType": {
+      "type": "string",
+      "enum": ["purchase", "subscription", "social_media"],
+      "description": "サイトごとに固定の値。仮登録の種別に使う（purchase = 購入 / subscription = 定額支援 / social_media = SNS）"
+    },
+    "payments": {
+      "maxItems": 1000,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "paymentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0
+          },
+          "currency": {
+            "type": "string"
+          },
+          "payee": {
+            "type": "object",
+            "properties": {
+              "externalId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": ["externalId", "name"],
+            "additionalProperties": false
+          },
+          "extra": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            }
+          }
+        },
+        "required": ["paymentId", "paidAt", "amount", "currency", "payee"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["platform", "payments"],
+  "additionalProperties": false
+}

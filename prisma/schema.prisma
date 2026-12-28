@@ -1,0 +1,1956 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// ============================================
+// Auth Tables
+// ============================================
+
+// User.role は "admin" | "user" の2値のみ許容。
+// SQLite は Prisma enum 非対応のため String で保持し、isValidRole（server/helpers/auth.ts）で検証する。
+// admin は視聴制限を受けず、書き込み系 API（作品/マスタ/アップロード）も admin 限定。
+model User {
+  id                  String    @id @default(cuid())
+  username            String    @unique
+  passwordHash        String    @map("password_hash")
+  role                String    @default("user")
+  // 論理削除（無効化）。立っているとログイン不可・既存セッションも無効になる
+  disabledAt          DateTime? @map("disabled_at")
+  // レーティング未設定（Content.maturityRatingId = null）の作品を見せるか。
+  // 既定 false（安全側）。admin は role により常に無制限
+  allowUnratedContent Boolean   @default(false) @map("allow_unrated_content")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  sessions         Session[]
+  apiKeys          ApiKey[]
+  maturityAllows   UserMaturityAllow[]
+  settings         UserSetting[]
+  contentProgress  ContentProgress[]
+  contentBookmarks ContentBookmark[]
+  viewSessions     ViewSession[]
+  uploadTasks      UploadTask[]
+
+  favoriteCreators   UserFavoriteCreator[]
+  favoritePublishers UserFavoritePublisher[]
+  favoriteSeries     UserFavoriteSeries[]
+
+  contentLists  ContentList[]
+  dashboards    Dashboard[]
+  playlists     Playlist[]
+  bookmarkLists BookmarkList[]
+
+  @@map("users")
+}
+
+/// ユーザーごとの閲覧可能レーティング。**行が0件 = 制限なし（全レーティング閲覧可）** と定義する。
+/// 制限を掛けたいユーザーにのみ許可する ratingId を並べる。
+model UserMaturityAllow {
+  userId           String         @map("user_id")
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  maturityRatingId String         @map("maturity_rating_id")
+  maturityRating   MaturityRating @relation(fields: [maturityRatingId], references: [id], onDelete: Cascade)
+
+  @@id([userId, maturityRatingId])
+  @@map("user_maturity_allows")
+}
+
+/// ユーザーごとのお気に入りクリエイター。**行の存在＝お気に入り**（フラグ列は持たない）。
+/// createdAt は一覧の「お気に入り順」ソートの並び順に使う。
+/// クリエイター削除時は cascade で自動的に消える（削除ガードの usageCount には数えない）。
+model UserFavoriteCreator {
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  creatorId Int      @map("creator_id")
+  creator   Creator  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([userId, creatorId])
+  @@index([creatorId])
+  @@map("user_favorite_creators")
+}
+
+/// ユーザーごとのお気に入りパブリッシャー。UserFavoriteCreator と同型。
+model UserFavoritePublisher {
+  userId      String    @map("user_id")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  publisherId Int       @map("publisher_id")
+  publisher   Publisher @relation(fields: [publisherId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@id([userId, publisherId])
+  @@index([publisherId])
+  @@map("user_favorite_publishers")
+}
+
+/// ユーザーごとのお気に入りシリーズ。UserFavoriteCreator と同型。
+model UserFavoriteSeries {
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seriesId  Int      @map("series_id")
+  series    Series   @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([userId, seriesId])
+  @@index([seriesId])
+  @@map("user_favorite_series")
+}
+
+/// ユーザーが作る作品のリスト（マイリスト）。**お気に入りもこのテーブルの1行**として持つ
+/// （systemKey='favorites'）。UI 上はお気に入りだけリネーム・削除・共有ができず常に先頭に出る。
+///
+/// systemKey は「システムリストか」のフラグと「1ユーザー1件」の強制を兼ねる。SQLite の UNIQUE は
+/// NULL 同士を別物として扱うため、@@unique([userId, systemKey]) 1本で
+/// 「通常リスト（systemKey=null）は何件でも / favorites は1件だけ」を表現できる。
+/// isSystem のような Boolean 列や kind enum だと favorites が2行できる余地が残る。
+///
+/// ContentBookmark（ページ / ミリ秒 / 文字オフセットの**位置しおり**）とは別概念。
+model ContentList {
+  id        Int      @id @default(autoincrement())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// null = ユーザーが作った通常リスト / 'favorites' = システムのお気に入り
+  systemKey String?  @map("system_key")
+  name      String
+  /// src/utils/viewIcons.ts のプリセットキー。未知キーは既定へ倒す（customView.icon と同方針）
+  icon      String   @default("list-filter")
+  /// 立てると他ユーザーからも閲覧できる（追加・削除・リネームは作成者と admin のみ）。
+  /// favorites は常に false
+  isShared  Boolean  @default(false) @map("is_shared")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  items ContentListItem[]
+
+  @@unique([userId, systemKey])
+  @@index([userId])
+  /// 共有リストの横断取得（他ユーザーのサイドバーに出す）用
+  @@index([isShared])
+  @@map("content_lists")
+}
+
+/// リストへの登録。**行の存在＝メンバー**（UserFavoriteCreator と同型でフラグ列は持たない）。
+/// createdAt は一覧の「リスト追加順」ソートの並び順に使う。
+///
+/// 作品の**論理削除（deletedAt）では消さない**（復元したらリストに戻るのが自然）。
+/// 物理削除時のみ cascade で消える。
+model ContentListItem {
+  listId    Int         @map("list_id")
+  list      ContentList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  contentId Int         @map("content_id")
+  content   Content     @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  @@id([listId, contentId])
+  /// 「この作品が入っているリスト」の逆引き + 作品の物理削除時の cascade
+  @@index([contentId])
+  /// リスト画面の既定ソート（追加順）のカバリング
+  @@index([listId, createdAt])
+  @@map("content_list_items")
+}
+
+/// ユーザーが作るプレイリスト。**実体は「保存された再生キュー」**。
+///
+/// ContentList（マイリスト）と別テーブルにしているのは、両者が別の概念だから:
+/// マイリストは**作品の棚**（1作品1行・順序なし・作品一覧の絞り込みとして開く）、
+/// プレイリストは**トラックの列**（ファイル単位・順序あり・専用ページで開く）。
+/// マイリストへトラック行を混ぜると buildListFilter / listByListOrder / ダッシュボードの
+/// ウィジェットが「作品の集合」と「トラックの列」の二重の意味を持つことになる。
+///
+/// isShared を立てると他ユーザーからも閲覧できるが、**編集・削除は所有者のみで admin も不可**
+/// （Dashboard と同じ扱い。ContentList の「作成者 or admin」とは意図的に違う）。選曲は個人の
+/// 表現であり、admin が他人の選曲を並べ替える正当な理由がないため。認可は
+/// server/helpers/playlistAccess.ts に集約する。
+///
+/// キューとは**一方向コピー（スナップショット）**の関係で、再生後にキューを編集しても
+/// こちらは変わらない。キューは clearQueue で気軽に壊す場所なので、双方向に束縛すると
+/// 再生中の操作でプレイリストが永久に消える。
+model Playlist {
+  id        Int      @id @default(autoincrement())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  /// src/utils/viewIcons.ts のプリセットキー。未知キーは既定へ倒す（contentList.icon と同方針）
+  icon      String   @default("headphones")
+  /// 立てると他ユーザーからも閲覧できる（追加・削除・リネームは作成者のみ。admin も不可）
+  isShared  Boolean  @default(false) @map("is_shared")
+  /// サイドバーでの並び順
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  items PlaylistItem[]
+
+  @@index([userId, sortOrder])
+  /// 共有プレイリストの横断取得（他ユーザーのサイドバーに出す）用
+  @@index([isShared])
+  @@map("playlists")
+}
+
+/// プレイリストの1項目 = 1メディアファイル。
+///
+/// **ContentListItem と違い surrogate id を持つ**。並べ替え API が項目を id で名指しでき
+/// （Dashboard の PUT /order と同型が成立する）、複合主キーだと `update({ where: { id } })`
+/// の形が使えないため。
+///
+/// **fileName は「引き直し鍵」**。server/helpers/contentFiles.ts の upsert は
+/// `contentId_fileIndex` をキーに fileName を update するので、ディスク上のファイルが1つ
+/// 増減すると（名前順に採番し直されて）同じ fileIndex が別のファイルを指すようになる。
+/// 保存時の fileName を持っておき、再生時に不一致なら同一作品内を fileName で引き直す。
+/// **fileName が null の行は引き直しの対象外**（null 同士を「一致」と見なすと別ファイルへ
+/// 誤ってスナップする）。引き直しても見つからない項目は「欠番」として残し、黙って消さない。
+///
+/// @@unique は「同じファイルを2回入れない」の DB 側の保証。キュー UI の dnd は
+/// `contentId:fileIndex` を sortable id に使っており、重複があると並べ替えが壊れる。
+///
+/// position の穴（作品の物理削除で空く）は許容する。詰め直しはせず
+/// `orderBy: [{ position: 'asc' }, { id: 'asc' }]` のタイブレークで吸収する
+/// （Dashboard.sortOrder も削除後に詰めていない）。
+///
+/// 作品の**論理削除（deletedAt）では消さない**（復元したら戻るのが自然。ContentListItem と同方針）。
+/// 物理削除時のみ cascade で消える。
+model PlaylistItem {
+  id         Int      @id @default(autoincrement())
+  playlistId Int      @map("playlist_id")
+  playlist   Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  contentId  Int      @map("content_id")
+  content    Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  fileIndex  Int      @map("file_index")
+  /// 保存時点の ContentFile.fileName。NFC 正規化して保存する（macOS 由来の NFD が混ざると
+  /// バイト比較で一致しなくなる）
+  fileName   String?  @map("file_name")
+  position   Int
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@unique([playlistId, contentId, fileIndex])
+  /// 再生順の取得（既定ソート）のカバリング
+  @@index([playlistId, position])
+  /// 作品の物理削除時の cascade
+  @@index([contentId])
+  @@map("playlist_items")
+}
+
+/// ユーザーが作るカスタムダッシュボード。グループ / ウィジェットの木は body に JSON 文字列で持つ。
+///
+/// body を正規化せず JSON で持つのは customView.query と同じ理由で、ウィジェット種別が増えるたびに
+/// Prisma スキーマとマイグレーションを触ることになるため。検証は server/helpers/dashboard/schema.ts
+/// の zod（.strict()）が担う。react-grid-layout の onLayoutChange は1ドラッグで複数アイテムの座標が
+/// 同時に動くので、どのみち「ダッシュボード1件を丸ごと PUT」になり正規化の利きが薄い。
+///
+/// isPublic を立てると他ユーザーからも閲覧できるが、**中身は閲覧者の文脈で解決される** —
+/// ウィジェットが持つのは条件（query）だけで、データは開いた人の権限で取る。所有者の権限で代理実行
+/// しないので、公開経由でレーティング制限や非公開マイリストが漏れる経路が原理的に生まれない。
+///
+/// ContentList と違い**編集・削除は所有者のみで admin も不可**。マイリストは共有ワークスペース的だが
+/// ダッシュボードは個人の飾り棚であり、admin が他人の飾り付けを変える正当な理由がないため。
+model Dashboard {
+  id        String  @id @default(cuid())
+  userId    String  @map("user_id")
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  /// src/utils/viewIcons.ts のプリセットキー。未知キーは既定へ倒す（customView.icon と同方針）
+  icon      String  @default("layout-dashboard")
+  isPublic  Boolean @default(false) @map("is_public")
+  /// サイドバーでの並び順
+  sortOrder Int     @default(0) @map("sort_order")
+
+  /// キャンバスの列数（グリッドの分解能）。12 / 24 / 48
+  cols         Int     @default(24)
+  /// 'scroll' = 行高 px 固定で縦に伸びる / 'fit' = 行数を決めて行高を自動算出し1画面に収める
+  fitMode      String  @default("scroll") @map("fit_mode")
+  /// fitMode='scroll' のときの行高(px)
+  rowHeight    Int     @default(40) @map("row_height")
+  /// fitMode='fit' のときの行数
+  rows         Int     @default(16)
+  /// 要素どうしの重なりを許すか。false は「置いた場所に留まり重ならない」、true は自由に重ねられる
+  allowOverlap Boolean @default(false) @map("allow_overlap")
+
+  /// dashboardBodySchema（server/helpers/dashboard/schema.ts）で検証する JSON 文字列
+  body String
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([userId, sortOrder])
+  /// 公開ダッシュボードの横断取得（他ユーザーのサイドバーに出す）用
+  @@index([isPublic])
+  @@map("dashboards")
+}
+
+/// ユーザーごとの設定。key ごとに JSON 文字列を持ち、検証は server/helpers/appSettings/schema.ts の
+/// zod スキーマ（viewerSettingsSchema / customViewSchema）を再利用する。
+/// key: 'viewer' | 'views'
+model UserSetting {
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([userId, key])
+  @@map("user_settings")
+}
+
+model Session {
+  id             String   @id
+  userId         String   @map("user_id")
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt      DateTime @map("expires_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  lastAccessedAt DateTime @default(now()) @map("last_accessed_at")
+  userAgent      String?  @map("user_agent")
+  ip             String?
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+/// スコープ付き API キー。Chrome 拡張 / フォトフレーム等、セッション Cookie を
+/// 運べないクライアント向けの資格情報。
+///
+/// **実効権限 = 持ち主の role で許されること ∩ scopes**。role 側の関門（writeGuard /
+/// requireAdmin）と視聴制限（UserMaturityAllow）は持ち主のものをそのまま継承する。
+model ApiKey {
+  id     String @id @default(cuid())
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// 用途ラベル（"リビングのフォトフレーム" 等）。識別のためだけに使う
+  name   String
+
+  /// トークン全体の SHA-256(hex)。ルックアップキーなので unique。
+  /// argon2 ではないのは、①トークンが randomBytes(32) の高エントロピー値で
+  /// 辞書攻撃・レインボーテーブルが成立しない（パスワードとは脅威モデルが違う）
+  /// ②argon2 は1回 50-100ms かかり、ページ画像を秒間数枚引くビューアや
+  /// フォトフレームでは認証だけでレイテンシと CPU が破綻する ため
+  tokenHash String @unique @map("token_hash")
+  /// 一覧で本人が識別するための先頭部分（sessions の ID_PREVIEW_LENGTH=8 と同趣旨）。
+  /// トークン本体は発行時のレスポンスでしか返さない
+  prefix    String
+  /// 許可スコープ。SQLite に配列型が無いためカンマ区切りで保持し、
+  /// 読み出し時に server/helpers/apiScopes.ts の parseScopes() で検証する
+  scopes    String
+
+  expiresAt  DateTime? @map("expires_at")
+  /// 最終利用日時。毎リクエスト書くとページ画像1枚ごとに DB 書き込みが走るため、
+  /// 一定間隔より古いときだけ更新する（server/middleware/apiKeyAuth.ts）
+  lastUsedAt DateTime? @map("last_used_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("api_keys")
+}
+
+// ============================================
+// Master Data Tables
+// ============================================
+
+// Platform.type は "purchase" | "subscription" | "social_media" の3値のみ許容
+// SQLite は Prisma enum 非対応のため String で保持し、TypeScript 型で制約する
+model Platform {
+  id                 Int                         @id @default(autoincrement())
+  name               String                      @unique
+  nameKey            String?                     @map("name_key")
+  type               String                      @default("purchase") // PlatformType: "purchase" | "subscription" | "social_media"
+  iconPath           String?                     @map("icon_path")
+  // 定額支援の請求の区切り（server/helpers/subscriptionContracts/billingPeriod.ts の BILLING_PERIODS）。
+  // 決済を契約の期間に畳むときの終わりの決め方: "rolling" = 支払日から 1 か月 / "monthEnd" = 月末締め
+  billingPeriod      String                      @default("rolling") @map("billing_period")
+  // ブラウザ拡張の投函が未登録の名前で届き、自動で作った「仮登録」の行。人が確認すると false になる
+  provisional        Boolean                     @default(false)
+  // 仮登録のときに拡張から受けた名前。人が name を直しても、拡張は古い名前のまま送り続けるので
+  // 投函の照合の 2 段目に使う（server/helpers/inbox/ensureInboxPlatform.ts）。人が作った行は null
+  sourceName         String?                     @unique @map("source_name")
+  contents           Content[]
+  // プラットフォーム定額の契約。作家プランの契約は SubscriptionPlan 側に付く
+  contracts          SubscriptionContract[]
+  domains            PlatformDomain[]
+  creatorLinks       CreatorLink[]
+  publisherLinks     PublisherLink[]
+  // ブラウザ拡張からの採録（買った事実も同じ行に入る）。プラットフォーム削除で道連れ
+  collectedMetadata  CollectedMetadata[]
+  // 採録の役割表記 → 役割マスタの対応表。CollectedMetadata と同じ理由で道連れ
+  creatorRoleAliases CreatorRoleAlias[]
+  // 採録の作品形式・レーティング表記 → マスタの対応表。CreatorRoleAlias と同じ理由で道連れ
+  siteTermAliases    SiteTermAlias[]
+  // 定額支援の決済の受け皿（§16）と支払先 → クリエイターの対応表。採録と同じ理由で道連れ
+  collectedPayments  CollectedPayment[]
+  collectedPlans     CollectedPlan[]
+  payeeCreators      CollectedPayeeCreator[]
+  // 拡張から届いたクリエイターのプロフィールの受け皿（§20）
+  creatorProfiles    CollectedCreatorProfile[]
+  // サイト上のパブリッシャー ID → Publisher の対応表と、プロフィールの受け皿（§21）
+  sitePublishers     CollectedSitePublisher[]
+  publisherProfiles  CollectedPublisherProfile[]
+  // 統合で消えた側の名前（name / sourceName / その別名）。投函と人の操作の口の照合の 3 段目
+  aliases            PlatformAlias[]
+  // 統合で消えたプラットフォームの引き継ぎ先（この行へ統合された側）。この行の削除で道連れ
+  redirectsTo        PlatformRedirect[]
+
+  @@map("platforms")
+}
+
+// プラットフォームに紐づくドメイン。リンク URL のホスト名から所属プラットフォームを
+// 自動解決するために使う。1 プラットフォームに複数登録できる（旧ドメインと新ドメインの併記など）。
+// domain はグローバルに一意で、同じドメインが 2 つのプラットフォームに属する状態を DB レベルで防ぐ。
+model PlatformDomain {
+  id         Int      @id @default(autoincrement())
+  platformId Int      @map("platform_id")
+  platform   Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  domain     String   @unique
+
+  @@index([platformId])
+  @@map("platform_domains")
+}
+
+/// プラットフォームの別名。統合で消えた側の名前を残す側へ移し、拡張が古い名前で投函しても
+/// 残す側に当たるようにする（server/helpers/platformLookup.ts）。`Platform.name` が一意なので
+/// 別名も全体で一意にし、「name と別名に同じ文字列を置かない」をアプリ側で守る。trim + NFC で保存する。
+/// 画面からの検索に使わないので照合キー（nameKey）は持たない
+model PlatformAlias {
+  name       String   @id
+  platformId Int      @map("platform_id")
+  platform   Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+
+  @@index([platformId])
+  @@map("platform_aliases")
+}
+
+model Publisher {
+  id               Int                         @id @default(autoincrement())
+  name             String                      @unique
+  nameKey          String?                     @map("name_key")
+  /// 読み（サイトの表記のまま。カタカナ・ひらがなを揃えない）。検索は nameReadingKey で行い、同一性の判定には使わない
+  nameReading      String?                     @map("name_reading")
+  /// 読みの照合キー（検索用の影の列）。同一性の判定には使わない
+  nameReadingKey   String?                     @map("name_reading_key")
+  iconPath         String?                     @map("icon_path")
+  contentPurchases ContentPurchase[]
+  favoritedBy      UserFavoritePublisher[]
+  links            PublisherLink[]
+  aliases          PublisherAlias[]
+  sitePublishers   CollectedSitePublisher[]
+  profiles         CollectedPublisherProfile[]
+
+  @@map("publishers")
+}
+
+model Series {
+  id          Int                  @id @default(autoincrement())
+  title       String               @unique
+  titleKey    String?              @map("title_key")
+  contents    Content[]
+  favoritedBy UserFavoriteSeries[]
+  aliases     SeriesAlias[]
+
+  @@map("series")
+}
+
+model MaturityRating {
+  id         String              @id
+  name       String              @unique
+  contents   Content[]
+  userAllows UserMaturityAllow[]
+
+  @@map("maturity_ratings")
+}
+
+model ContentType {
+  id                     String                  @id
+  name                   String                  @unique
+  contents               Content[]
+  archiveTypeAssignments ArchiveTypeAssignment[]
+
+  @@map("content_types")
+}
+
+model CreatorType {
+  id                       String                     @id
+  name                     String                     @unique
+  contentCreatorAssignment ContentCreatorAssignment[]
+  /// 採録の役割対応表からの参照（onDelete: Restrict）。使用中の役割は DELETE /creator-types が 409 で止める
+  roleAliases              CreatorRoleAlias[]
+
+  @@map("creator_types")
+}
+
+model ArchiveType {
+  id                     String                  @id // "zip", "cbz", "as-is"
+  name                   String // "Zip Archive", "Comic Book Zip", "Folder / As Is"
+  archiveTypeAssignments ArchiveTypeAssignment[]
+
+  @@map("archive_types")
+}
+
+model ArchiveTypeAssignment {
+  contentTypeId String      @map("content_type_id")
+  contentType   ContentType @relation(fields: [contentTypeId], references: [id], onDelete: Cascade)
+  archiveTypeId String      @map("archive_type_id")
+  archiveType   ArchiveType @relation(fields: [archiveTypeId], references: [id], onDelete: Cascade)
+  isDefault     Boolean     @default(false) @map("is_default")
+
+  @@id([contentTypeId, archiveTypeId])
+  @@map("archive_type_assignments")
+}
+
+model TagCategory {
+  id   Int    @id @default(autoincrement())
+  name String @unique
+  tags Tag[]
+
+  @@map("tag_categories")
+}
+
+model Tag {
+  id                    Int                    @id @default(autoincrement())
+  title                 String
+  titleKey              String?                @map("title_key")
+  primaryParentId       Int?                   @map("primary_parent_id")
+  primaryParent         Tag?                   @relation("TagPrimaryParent", fields: [primaryParentId], references: [id], onDelete: SetNull)
+  primaryChildren       Tag[]                  @relation("TagPrimaryParent")
+  categoryId            Int?                   @map("category_id")
+  category              TagCategory?           @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  // タグ画像（data/tags/<id>/icon-<hash>.<ext>）。作品サムネから選んだ場合もコピーして持つ
+  iconPath              String?                @map("icon_path")
+  // 成人向けか。true なら R18 の作品を見られない利用者にはタグそのものを返さない（server/helpers/tagScope.ts）
+  adult                 Boolean                @default(false)
+  parents               TagRelation[]          @relation("TagChild")
+  children              TagRelation[]          @relation("TagParent")
+  contentTagAssignments ContentTagAssignment[]
+  contentAnnotationTags ContentAnnotationTag[]
+  aliases               TagAlias[]
+  redirectsTo           TagRedirect[]
+
+  @@unique([title, primaryParentId])
+  @@map("tags")
+}
+
+model TagRelation {
+  parentId Int @map("parent_id")
+  childId  Int @map("child_id")
+  parent   Tag @relation("TagParent", fields: [parentId], references: [id], onDelete: Cascade)
+  child    Tag @relation("TagChild", fields: [childId], references: [id], onDelete: Cascade)
+
+  @@id([parentId, childId])
+  @@map("tag_relations")
+}
+
+/// タグの別名。**名前をキーに、これから入ってくる入力へ効く**（entityResolver / タグサジェスト /
+/// キーワード検索）。同じ `name` の行を複数持てるので「1つの表記 → 複数タグ」を表せる
+/// （`佐藤太郎(制服)` → `佐藤太郎` + `制服`）。統合・分割はこの表と TagRedirect を同時に書く。
+///
+/// 不変条件: 同じ文字列が `Tag.title` と `TagAlias.name` の両方に存在してはならない
+/// （どちらが正かが決まらなくなる）。`name` は NFC 正規化して保存する。
+model TagAlias {
+  name    String
+  nameKey String? @map("name_key")
+  tagId   Int     @map("tag_id")
+  tag     Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([name, tagId])
+  @@index([tagId])
+  @@map("tag_aliases")
+}
+
+/// 統合・分割で消えたタグの id → 新しいタグ集合。**id をキーに、保存済みの条件へ効く**。
+///
+/// カスタムビューとダッシュボードのウィジェットは絞り込み条件を `tag=12,34` という
+/// クエリ文字列で**ユーザー個人の JSON**（UserSetting / Dashboard）に持つ。統合でタグを消すと
+/// そこに死んだ id が残るが、管理者のタグ整理が他人の個人設定を書き換えて回るのは避けたい。
+/// そこで id を消さずに引き継ぎ先を記録し、フィルタ解決時に展開する。
+///
+/// `fromTagId` は既に消えた行を指すので FK を張れない（`fromTitle` は UI 表示用に残す）。
+/// 1→N の展開は常に AND（分割前の「両方を満たす」意味を保つ）。
+model TagRedirect {
+  fromTagId Int    @map("from_tag_id")
+  fromTitle String @map("from_title")
+  toTagId   Int    @map("to_tag_id")
+  toTag     Tag    @relation(fields: [toTagId], references: [id], onDelete: Cascade)
+
+  @@id([fromTagId, toTagId])
+  @@index([toTagId])
+  @@map("tag_redirects")
+}
+
+/// 統合で消えたプラットフォームの id → 引き継ぎ先。**id をキーに、保存済みの条件へ効く**。
+///
+/// カスタムビュー・ダッシュボード・ブックマーク URL は絞り込みを `pid=<id>` で持つ。統合で
+/// プラットフォームを消すと死んだ id が残るので、TagRedirect と同じく引き継ぎ先を記録して
+/// フィルタ解決時に読み替える。
+///
+/// `fromPlatformId` は既に消えた行を指すので FK を張れない。統合は 1 対 1 なので PK は from だけ
+/// （A→B のあと B→C なら A→C に付け替え、常に 1 ホップ）。`fromName` は「統合済み（旧名 → 新名）」の表示用。
+model PlatformRedirect {
+  fromPlatformId Int      @id @map("from_platform_id")
+  fromName       String   @map("from_name")
+  toPlatformId   Int      @map("to_platform_id")
+  toPlatform     Platform @relation(fields: [toPlatformId], references: [id], onDelete: Cascade)
+
+  @@index([toPlatformId])
+  @@map("platform_redirects")
+}
+
+model Creator {
+  id                        Int                        @id @default(autoincrement())
+  name                      String
+  nameKey                   String?                    @map("name_key")
+  distinguishingText        String?                    @map("distinguishing_text")
+  iconPath                  String?                    @map("icon_path")
+  // 横長のカバー画像（data 相対パス。ファイル名に内容ハッシュを含む。entityBanner.ts の creator-covers）
+  coverPath                 String?                    @map("cover_path")
+  // 成人向けか。null = 未設定（取り込みはこのときだけ届いた値で埋める。docs/inbox-extension.md §20）
+  adult                     Boolean?
+  contentCreatorAssignments ContentCreatorAssignment[]
+  contentPurchases          ContentPurchase[]
+  contentSubscriptions      ContentSubscription[]
+  subscriptionPlans         SubscriptionPlan[]
+  contentSocialMedias       ContentSocialMedia[]
+  favoritedBy               UserFavoriteCreator[]
+  links                     CreatorLink[]
+  aliases                   CreatorAlias[]
+  // 決済の支払先（サイト上の ID）→ このクリエイター、の人が選んだ対応（§16）
+  payeeLinks                CollectedPayeeCreator[]
+  // 拡張から届いたプロフィールのうち、このクリエイターへ反映したもの（§20）
+  collectedProfiles         CollectedCreatorProfile[]
+
+  @@unique([name, distinguishingText])
+  @@map("creators")
+}
+
+/// クリエイターの別名。**名前をキーに、これから入ってくる入力へ効く**（entityResolver /
+/// 候補 / キーワード検索）。統合で消えた側の名前もここへ移る（entityMerge）。
+///
+/// 同名別人がいる（`Creator.name` が単独で一意でない）ので、同じ `name` を複数人が持てる
+/// （TagAlias と同じ鍵）。したがって「本名と別名に同じ文字列を置かない」は課せず、
+/// 課すのは「自分の名前と同じ別名を持たない」だけ。`name` は trim + NFC で保存する。
+model CreatorAlias {
+  name      String
+  nameKey   String? @map("name_key")
+  creatorId Int     @map("creator_id")
+  creator   Creator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+
+  @@id([name, creatorId])
+  @@index([creatorId])
+  @@map("creator_aliases")
+}
+
+/// 出版社（サークル）の別名。CreatorAlias と同じ役割。`Publisher.name` が一意なので別名も
+/// 全体で一意（1 表記 → 1 件）にし、「本名と別名に同じ文字列を置かない」をアプリ側で守る
+/// （どちらが正かが決まらなくなる）。`name` は trim + NFC で保存する。
+model PublisherAlias {
+  name        String    @id
+  nameKey     String?   @map("name_key")
+  publisherId Int       @map("publisher_id")
+  publisher   Publisher @relation(fields: [publisherId], references: [id], onDelete: Cascade)
+
+  @@index([publisherId])
+  @@map("publisher_aliases")
+}
+
+/// シリーズの別名。PublisherAlias と同じ規則（`Series.title` が一意なので別名も全体で一意）。
+model SeriesAlias {
+  name     String  @id
+  nameKey  String? @map("name_key")
+  seriesId Int     @map("series_id")
+  series   Series  @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+
+  @@index([seriesId])
+  @@map("series_aliases")
+}
+
+// クリエイター / サークルの外部リンク（SNS・ショップ・個人サイト等）。
+// platformId は「手動上書き」専用で、既定は null。null のときはレスポンス生成時に
+// url のホスト名から PlatformDomain 経由で解決するため、後からドメインを登録すれば
+// 既存リンクも一斉に紐付く。プラットフォームを削除してもリンク自体は残す（SetNull）。
+model CreatorLink {
+  id         Int       @id @default(autoincrement())
+  creatorId  Int       @map("creator_id")
+  creator    Creator   @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  url        String
+  label      String?
+  platformId Int?      @map("platform_id")
+  platform   Platform? @relation(fields: [platformId], references: [id], onDelete: SetNull)
+  sortOrder  Int       @default(0) @map("sort_order")
+
+  @@index([creatorId])
+  @@index([platformId])
+  @@map("creator_links")
+}
+
+// サークル / 出版社の外部リンク。CreatorLink と同型（詳細は CreatorLink のコメント参照）。
+model PublisherLink {
+  id          Int       @id @default(autoincrement())
+  publisherId Int       @map("publisher_id")
+  publisher   Publisher @relation(fields: [publisherId], references: [id], onDelete: Cascade)
+  url         String
+  label       String?
+  platformId  Int?      @map("platform_id")
+  platform    Platform? @relation(fields: [platformId], references: [id], onDelete: SetNull)
+  sortOrder   Int       @default(0) @map("sort_order")
+
+  @@index([publisherId])
+  @@index([platformId])
+  @@map("publisher_links")
+}
+
+// ============================================
+// Content (Base Table)
+// ============================================
+
+model Content {
+  id               Int             @id @default(autoincrement())
+  title            String
+  /// 検索の照合キー（toMatchKey: NFC → 小文字 → カタカナをひらがなへ）。書き込み時に自動で埋まり、起動時に照合し直す。API には出さない
+  titleKey         String?         @map("title_key")
+  platformId       Int?            @map("platform_id")
+  platform         Platform?       @relation(fields: [platformId], references: [id], onDelete: Restrict)
+  contentTypeId    String          @map("content_type_id")
+  contentType      ContentType     @relation(fields: [contentTypeId], references: [id], onDelete: Restrict)
+  maturityRatingId String?         @map("maturity_rating_id")
+  maturityRating   MaturityRating? @relation(fields: [maturityRatingId], references: [id], onDelete: Restrict)
+  parentContentId  Int?            @map("parent_content_id")
+  parentContent    Content?        @relation("ContentVariants", fields: [parentContentId], references: [id], onDelete: Cascade)
+  childVariants    Content[]       @relation("ContentVariants")
+
+  thumbnailPath String?   @map("thumbnail_path")
+  path          String?
+  label         String?
+  /// 作品の紹介文（Markdown）。一覧では読まないので全体 omit で外し、作品詳細だけが取る
+  description   String?
+  // プラットフォーム固有の作品ID（各プラットフォームが発行する商品コード）と商品ページ URL。
+  // ブラウザ拡張が収集したメタデータと作品を結びつける自然キーでもあり、
+  // (platformId, externalId) に複合 unique を張っている（末尾の @@unique を参照）
+  externalId    String?   @map("external_id")
+  url           String?
+  releaseDate   DateTime? @map("release_date")
+  // 世に出た瞬間（UTC）。null なら時刻不明（00:00 で埋めない）。releaseDate は暦の日付（サイトの地域）で、
+  // 両方あるときも releaseDate を日付の正とする（一覧・絞り込み・並べ替えの日付は releaseDate）
+  releasedAt    DateTime? @map("released_at")
+  score         Int?      @default(0)
+  volNumber     Float?    @map("vol_number")
+  seriesId      Int?      @map("series_id")
+  series        Series?   @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at")
+  accessedAt    DateTime? @map("accessed_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  /// ファイル実体の貸し元。null = 自分で実体を持つ。
+  /// 重複した作品のうち片方だけが実体を保持し、もう片方（借り手）はここで貸し元を指す。
+  /// 借り手は実体を持たないので、貸し元自身が借り手であってはならない（深さ1に制限。
+  /// アプリ側で検証する）。Restrict は「借り手が居る貸し元を物理削除できない」最後の砦で、
+  /// 論理削除は FK では止まらないため 409 を返すのは lenderGuard の役目。
+  fileSourceContentId Int?      @map("file_source_content_id")
+  fileSource          Content?  @relation("ContentFileSource", fields: [fileSourceContentId], references: [id], onDelete: Restrict)
+  fileBorrowers       Content[] @relation("ContentFileSource")
+
+  /// 重複検出用の指紋の計算状態。null = 未計算。
+  /// 指紋の行数 0 では「未計算」と「計算したが縮退のみで採れなかった」が区別できず、
+  /// バックフィルが同じ作品を掴み続けるため、状態を明示的に持つ。
+  /// アルゴリズムを変えたら定数を上げて再計算対象にする。
+  fingerprintVersion Int?      @map("fingerprint_version")
+  fingerprintedAt    DateTime? @map("fingerprinted_at")
+
+  /// 差分グループ（同じ絵の表情・服・文字違いのページの束）の計算状態。
+  /// 計算の単位は「家族」（本体 + childVariants）なので、**本体（parentContentId が null）だけ**が
+  /// 値を持ち、子では常に null。null = 未計算。member 行 0 件では「未計算」と「0 組だった」が
+  /// 区別できないため、指紋と同じく状態を明示的に持つ。版を上げると全家族が走査対象へ戻る。
+  diffGroupVersion   Int?      @map("diff_group_version")
+  diffGroupedAt      DateTime? @map("diff_grouped_at")
+  /// 人が手でグループを直した印（本体だけ）。立っていると一括走査は既定で飛ばし、
+  /// 作品単位の再計算は discardEdits を明示しない限り 409 で拒む。
+  /// keep リビルド（ファイル差し替え）の後は無条件に再計算して null に戻す（修正は消える）。
+  diffGroupsEditedAt DateTime? @map("diff_groups_edited_at")
+
+  /// 作品としての綴じ方向。'rtl' | 'ltr' | null（未設定）。
+  /// ビューアは作品を開くたびに優先ポリシーに従って初期値として使い、ユーザー設定へは書き戻さない。
+  /// 優先順位は DB > cbz の <Manga> > 何もしない。ComicInfo.xml 書き出し時の <Manga> の元にもなる
+  readingDirection String? @map("reading_direction")
+
+  /// 最後に cbz へ書き込んだ ComicInfo.xml の sha256。今の DB から組み立てた XML のハッシュと
+  /// 比べて「未適用」を出す（zip を開かずに判定するための控え）。null = まだ書き込んでいない
+  comicInfoWrittenHash String?   @map("comic_info_written_hash")
+  comicInfoWrittenAt   DateTime? @map("comic_info_written_at")
+
+  // Relations
+  contentPurchase           ContentPurchase?
+  contentSubscription       ContentSubscription?
+  contentSocialMedia        ContentSocialMedia?
+  contentFiles              ContentFile[]
+  contentCreatorAssignments ContentCreatorAssignment[]
+  contentTagAssignments     ContentTagAssignment[]
+  contentProgress           ContentProgress[]
+  contentBookmarks          ContentBookmark[]
+  viewSessions              ViewSession[]
+  uploadTasks               UploadTask[]
+  priceRecords              PriceRecord[]
+  imageMetas                ImageMeta[]
+  contentAnnotations        ContentAnnotation[]
+  pageAttributes            ContentPageAttribute[]
+  contentListItems          ContentListItem[]
+  playlistItems             PlaylistItem[]
+  contentFingerprints       ContentFingerprint[]
+  audioFingerprints         AudioFingerprint[]
+  relationsAsSource         ContentRelation[]          @relation("ContentRelationSource")
+  relationsAsPartner        ContentRelation[]          @relation("ContentRelationPartner")
+  dismissalsAsA             DuplicateDismissal[]       @relation("DismissalA")
+  dismissalsAsB             DuplicateDismissal[]       @relation("DismissalB")
+  diffGroupMembers          ContentDiffGroupMember[]   @relation("DiffGroupPage")
+  diffGroupMembersRoot      ContentDiffGroupMember[]   @relation("DiffGroupRoot")
+  /// この作品へ取り込まれた採録の作品ファイルの束（取り込み済みの印）
+  importedFileSets          CollectedFileSet[]
+
+  // 同じプラットフォームの同じ作品IDを 2 行作らせない。ブラウザ拡張からの採録は
+  // 同じ商品ページを何度も投函しうるので、DB 側で止めないと重複が増え続ける。
+  //
+  // **SQLite の UNIQUE は NULL を互いに別物として扱う**ため、platformId か externalId の
+  // どちらかが未設定の行は何行でも作れる（プラットフォーム未設定の作品、finalize が作る
+  // バリアントなど）。制約が発火するのは両方が非 NULL で完全一致したときだけ。
+  // 逆に言うと、この制約を重複検知として当てにできるのは両方が埋まる経路に限る。
+  //
+  // 論理削除（deletedAt）は物理削除ではないので、ゴミ箱にある作品とも衝突する。
+  /// 採録から取り込んだ記事の出所。本文中の採録の参照（`ta:images/3` など）を、作品ファイルの束が
+  /// 取り込まれた時点で書き換える鍵になる。採録を消しても記事は残す（SetNull）
+  articleCollectedId Int?               @map("article_collected_id")
+  articleCollected   CollectedMetadata? @relation("ContentArticleCollected", fields: [articleCollectedId], references: [id], onDelete: SetNull)
+
+  @@unique([platformId, externalId])
+  @@index([fileSourceContentId])
+  @@index([articleCollectedId])
+  @@map("contents")
+}
+
+// ============================================
+// Subscription Plan Master
+// ============================================
+
+model SubscriptionPlan {
+  id            Int                    @id @default(autoincrement())
+  name          String // "スタンダード", "プレミアム"
+  tier          Int // 数値が低いほど上位プラン（包含判定用）
+  authorId      Int                    @map("author_id")
+  archivedAt    DateTime?              @map("archived_at") // 廃止日時（null = 現行プラン）
+  // プランの説明文（空は null にそろえる）。拡張から届いたプランと結んでいればサイトの説明で上書きされる
+  description   String?
+  // 横長のバナー画像（data 相対パス。ファイル名に内容ハッシュを含み、差し替えると値が変わる）
+  bannerPath    String?                @map("banner_path")
+  // 月額（カタログ上の値段。実際に払った額は契約にある）。fee と currency は両方そろうか両方 null。
+  // 金額なので money:read の無い API キーには返さない（server/helpers/subscriptionPlanDto.ts）。
+  // prismaClient の全体 omit で既定の取得結果から外してあり、要る所だけ select で明示的に取る
+  fee           Decimal?
+  currency      String?
+  author        Creator                @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  subscriptions ContentSubscription[]
+  priceRecords  PriceRecord[]
+  // このプランへの加入期間。実際に払った額はここにある
+  contracts     SubscriptionContract[]
+  // 拡張から届いたサイト上のプラン（結んでいれば 1 行）。結んだプランはサイトに合わせて上書きされる
+  collectedPlan CollectedPlan?
+
+  // 同じ作者に同名プランを2行作らせない。これが無いと、フォームの「(新規作成)」判定が
+  // ずれた分だけ重複行が増え続ける（DB 側に止める仕組みが無かった）。
+  // 大小は畳まない（SQLite の UNIQUE は COLLATE NOCASE を持たない）＝ 'Premium' と
+  // 'premium' は別プラン。他のマスタ（Series.title / Publisher.name）と同じ規約
+  @@unique([authorId, name])
+  @@map("subscription_plans")
+}
+
+// ============================================
+// Subscription Contract（契約期間 = 支払いの単位）
+// ============================================
+
+/// サブスクの支払いを「契約」として持つ。**作品ではなく契約が金額を持ち、按分は一切しない**。
+///
+/// 月額 1,000 円で 1 ヶ月に 10 作品取得しても支払いは 1,000 円で、作品ごとに割り振ると
+/// 必ず嘘になる（取得 0 件の月の支払いが消える / 過去作を一括取得すると単価が暴落する /
+/// 月額改定で過去の按分が変わる）。作品側の `PriceRecord` は取得記録として金額を持たない。
+///
+/// 期間は閉区間 [startedAt, endedAt]（endedAt は最後に有効な日で、その日も契約に含む）。`endedAt = null` は継続中。
+/// 「間を開けて同じプランを再契約」を表すため planId に unique は張らない（複数行を許す）。
+/// 同一対象の期間重複はアプリ側で検証する（SQLite では排他制約を表現できない）。
+///
+/// **startedAt / endedAt はカレンダー日で、UTC 00:00 固定で書くこと**。
+/// 時刻を持たせると統計の日境界（StatsSettings.dayBoundaryHour = 既定 JST 04:00）で
+/// 課金日が前日へ落ち、課金月がまるごと 1 ヶ月ずれる（2026-03-01T00:00+09:00 → 2026-02-28）。
+/// 日境界は閲覧セッション（深夜 2 時の閲覧は前日扱い）のための概念で、課金日という
+/// カレンダー上の事実に適用する理屈が無い。展開側は boundaryHour を 0 で潰して読む。
+model SubscriptionContract {
+  id Int @id @default(autoincrement())
+
+  /// 作家プランへの加入。platformId と**排他**（どちらか正に 1 つ）
+  planId     Int?              @map("plan_id")
+  plan       SubscriptionPlan? @relation(fields: [planId], references: [id], onDelete: Restrict)
+  /// プラットフォーム単位の定額サービスの契約。planId と**排他**
+  platformId Int?              @map("platform_id")
+  platform   Platform?         @relation(fields: [platformId], references: [id], onDelete: Restrict)
+
+  /// 1 回の課金額（満額）。日割りも按分もしない
+  amount       Decimal
+  currency     String   @default("JPY")
+  /// 記録時点の基準通貨換算額。PriceRecord と同じ規則で resolveRecordAmount が解決する
+  baseAmount   Decimal? @map("base_amount")
+  baseCurrency String   @default("JPY") @map("base_currency")
+
+  /// "monthly" | "yearly" | "once"（SQLite は Prisma enum 非対応）。
+  /// "once" はバックナンバー一括購入・支援上乗せのような単発支払い（endedAt は持てない）
+  cycle String
+
+  startedAt DateTime  @map("started_at")
+  endedAt   DateTime? @map("ended_at")
+
+  note        String?
+  /// "manual" | "email"（将来のメール取り込み）| "inbox"（採録の決済履歴から取り込んだ契約。§16）
+  source      String  @default("manual")
+  /// 取り込みの冪等キー（メッセージ ID 等）。source ごとに一意
+  externalRef String? @map("external_ref")
+
+  /// 「終了日を入れる」案を見送った（継続のままにした）ときの、その案の最後の日（endedAt と同じ意味）`YYYY-MM-DD`（§16）。
+  /// 案の算出した最後の日がこの日と同じなら案を出さない。次の決済が結ばれると算出の日が動くので、
+  /// 印は消さなくても自然に効かなくなる
+  dismissedEndDay String? @map("dismissed_end_day")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  /// この契約へ取り込んだ決済（§16）。契約を消すと決済は未取り込みに戻る（SetNull）
+  collectedPayments CollectedPayment[]
+
+  /// SQLite は NULL != NULL なので manual（externalRef = null）は何行でも作れる。
+  /// 効くのは email 取り込みの重複投入だけ
+  @@unique([source, externalRef])
+  @@index([planId, startedAt])
+  @@index([platformId, startedAt])
+  @@map("subscription_contracts")
+}
+
+/// 定額支援の決済の受け皿（docs/inbox-extension.md §16）。拡張が決済履歴を投函し、人が画面で
+/// SubscriptionContract へ取り込む。**投函は契約を書かない**（§5-3 と同じ原則）。
+/// 生の決済はここに残るので、畳み方を変えても作り直せる
+model CollectedPayment {
+  id Int @id @default(autoincrement())
+
+  /// 採録と同じく、拡張に送り直させれば作り直せる従属データなので道連れ
+  platformId Int      @map("platform_id")
+  platform   Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  /// サイトの決済 ID（trim + NFC）。鍵は (platformId, paymentId)
+  paymentId  String   @map("payment_id")
+
+  /// 届いた instant。オフセットは保存されないので、日付は paidDay に別に持つ
+  paidAt  DateTime @map("paid_at")
+  /// 決済日 `YYYY-MM-DD`。**送られた文字列のオフセットでの日付**（先頭 10 文字）。統計の TZ では作らない
+  paidDay String   @map("paid_day")
+
+  amount   Decimal
+  /// ISO 4217。@default は置かない（「取れなかった」と「本当に JPY」を区別するため。§5-1）
+  currency String
+
+  /// 支払先のサイト上の ID と表示名（表記のまま）
+  payeeExternalId String @map("payee_external_id")
+  payeeName       String @map("payee_name")
+
+  /// サイト固有の項目の JSON 文字列（支払方法・活動中かどうか など。サーバーは解釈しない）
+  extra String?
+
+  receivedAt DateTime @default(now()) @map("received_at")
+
+  /// 取り込み先の契約。非 null なら取り込み済み。契約を消すと未取り込みに戻る（SetNull）
+  contractId Int?                  @map("contract_id")
+  contract   SubscriptionContract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  /// 人が「取り込まない」と決めた時刻。付けた決済は案に出さず、再投函でも書き換えない
+  skippedAt  DateTime?             @map("skipped_at")
+
+  @@unique([platformId, paymentId])
+  @@index([platformId, payeeExternalId])
+  @@index([contractId])
+  @@map("collected_payments")
+}
+
+/// 決済の支払先（サイト上の ID）→ Creator の、人が取り込みで選んだ対応（§16-6）。
+/// 表示名が変わっても ID で追える。CreatorRoleAlias / SiteTermAlias と同じ「選んだ対応を溜める」形
+model CollectedPayeeCreator {
+  id Int @id @default(autoincrement())
+
+  platformId      Int      @map("platform_id")
+  platform        Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  payeeExternalId String   @map("payee_external_id")
+
+  /// 候補を出すためだけのデータなので、クリエイターを消したら道連れ（次に選び直せば済む）
+  creatorId Int     @map("creator_id")
+  creator   Creator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([platformId, payeeExternalId])
+  @@index([creatorId])
+  @@map("collected_payee_creators")
+}
+
+/// 拡張が送ったクリエイターごとのプラン一覧の受け皿（docs/inbox-extension.md §18）。
+/// 支払先 → Creator の対応（CollectedPayeeCreator）が分かれば SubscriptionPlan へ反映し、planId で結ぶ
+model CollectedPlan {
+  id Int @id @default(autoincrement())
+
+  platformId        Int      @map("platform_id")
+  platform          Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  /// 決済の payee.externalId と同じもの
+  creatorExternalId String   @map("creator_external_id")
+  /// 最新の表記のまま
+  creatorName       String   @map("creator_name")
+  planExternalId    String   @map("plan_external_id")
+
+  name        String
+  fee         Decimal
+  currency    String
+  description String?
+  /// 送られなければ null（不明）
+  adult       Boolean?
+  supporting  Boolean  @default(false)
+  /// 最後に見えた一覧での並び（0 起点）。同じ月額の順位決めに使う
+  position    Int
+
+  /// 最後に届いた画像の受け皿での保存先（data 相対）。画像を省いた投函では前の画像を残す
+  imagePath        String?   @map("image_path")
+  /// imagePath の画像の sha256。bannerSourceHash と比べて、結んだプランへ写すかを決める
+  imageHash        String?   @map("image_hash")
+  /// 結んだプランのバナーへ最後に書いた画像の sha256。同じ画像なら書き直さない（人が付けたバナーを残す）
+  bannerSourceHash String?   @map("banner_source_hash")
+  lastSeenAt       DateTime  @map("last_seen_at")
+  /// 一覧から消えた時刻。再び見えたら null に戻す
+  goneAt           DateTime? @map("gone_at")
+
+  planId Int?              @unique @map("plan_id")
+  plan   SubscriptionPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  receivedAt DateTime @default(now()) @map("received_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@unique([platformId, creatorExternalId, planExternalId])
+  @@index([platformId, creatorExternalId])
+  @@map("collected_plans")
+}
+
+/// 拡張が送ったクリエイターのプロフィールの受け皿（docs/inbox-extension.md §20）。
+/// 支払先 → Creator の対応（CollectedPayeeCreator）が分かれば、Creator のアイコン・カバー（空のときだけ）と
+/// 外部リンク（初めて見えた URL だけ足す）へ反映する
+model CollectedCreatorProfile {
+  id Int @id @default(autoincrement())
+
+  platformId        Int      @map("platform_id")
+  platform          Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  /// 決済の payee.externalId・プラン一覧の creator.externalId と同じもの
+  creatorExternalId String   @map("creator_external_id")
+
+  /// 以下は最新の投函の値（後勝ち）。送られなければ null
+  name        String
+  userId      String?  @map("user_id")
+  description String?
+  /// 正規化済みの URL の JSON 配列（サイトの並び順）。null = 送られなかった
+  links       String?
+  adult       Boolean?
+  category    String?
+
+  /// 受け皿側に保存した元の画像（data 相対パス・内容ハッシュ入り）。再投函で省かれたら前の画像を残す
+  iconPath  String? @map("icon_path")
+  coverPath String? @map("cover_path")
+
+  /// 下の reflected* を覚えた反映先。対応が別のクリエイターへ付け替わったら、覚えた値は無いものとして扱う
+  reflectedCreatorId Int?     @map("reflected_creator_id")
+  reflectedCreator   Creator? @relation(fields: [reflectedCreatorId], references: [id], onDelete: SetNull)
+  /// 反映先へ反映済み（または既にあった）URL の JSON 配列。人が消したリンクを戻さないために覚える
+  reflectedLinks     String?  @map("reflected_links")
+  /// 反映先へ最後に埋めた画像の sha256。人が消しても同じ画像では埋め直さない
+  reflectedIconHash  String?  @map("reflected_icon_hash")
+  reflectedCoverHash String?  @map("reflected_cover_hash")
+
+  lastSeenAt DateTime @map("last_seen_at")
+  receivedAt DateTime @default(now()) @map("received_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@unique([platformId, creatorExternalId])
+  @@index([reflectedCreatorId])
+  @@map("collected_creator_profiles")
+}
+
+/// 採録のサイト上のパブリッシャー（サークル）ID → Publisher の、人が取り込みで選んだ対応（§21）。
+/// CollectedPayeeCreator と同じ「選んだ対応を溜める」形。名前の一致では作らない
+model CollectedSitePublisher {
+  id Int @id @default(autoincrement())
+
+  platformId          Int      @map("platform_id")
+  platform            Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  /// 採録の payload.publisherExternalId・プロフィールの publisher.externalId と同じもの
+  publisherExternalId String   @map("publisher_external_id")
+
+  /// 候補を出すためだけのデータなので、パブリッシャーを消したら道連れ（次に選び直せば済む）
+  publisherId Int       @map("publisher_id")
+  publisher   Publisher @relation(fields: [publisherId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([platformId, publisherExternalId])
+  @@index([publisherId])
+  @@map("collected_site_publishers")
+}
+
+/// 拡張が送ったパブリッシャー（サークル）のプロフィールの受け皿（docs/inbox-extension.md §21）。
+/// サイト上の ID → Publisher の対応（CollectedSitePublisher）が分かれば、Publisher のアイコンと読みへ
+/// （空のときだけ）反映する
+model CollectedPublisherProfile {
+  id Int @id @default(autoincrement())
+
+  platformId          Int      @map("platform_id")
+  platform            Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  publisherExternalId String   @map("publisher_external_id")
+
+  /// 以下は最新の投函の値（後勝ち）。送られなければ null
+  name        String
+  nameReading String? @map("name_reading")
+
+  /// 受け皿側に保存した元の画像（data 相対・内容ハッシュ入り）。再投函で省かれたら前の画像を残す
+  iconPath String? @map("icon_path")
+
+  /// 下の reflected* を覚えた反映先。対応が別のパブリッシャーへ付け替わったら、覚えた値は無いものとして扱う
+  reflectedPublisherId Int?       @map("reflected_publisher_id")
+  reflectedPublisher   Publisher? @relation(fields: [reflectedPublisherId], references: [id], onDelete: SetNull)
+  /// 反映先へ最後に埋めた画像の sha256 / 読み。人が消しても同じ値では埋め直さない
+  reflectedIconHash    String?    @map("reflected_icon_hash")
+  reflectedNameReading String?    @map("reflected_name_reading")
+
+  lastSeenAt DateTime @map("last_seen_at")
+  receivedAt DateTime @default(now()) @map("received_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@unique([platformId, publisherExternalId])
+  @@index([reflectedPublisherId])
+  @@map("collected_publisher_profiles")
+}
+
+// ============================================
+// Acquisition Type Extensions
+// ============================================
+
+model ContentPurchase {
+  contentId   Int        @id @map("content_id")
+  content     Content    @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  // サークル（publisher）か作者（author）のどちらか片方だけを持つ。排他はアプリ側
+  // （server/helpers/contents/purchaseOwner.ts）で守る。DB の CHECK は置かない
+  publisherId Int?       @map("publisher_id")
+  publisher   Publisher? @relation(fields: [publisherId], references: [id], onDelete: Restrict)
+  authorId    Int?       @map("author_id")
+  author      Creator?   @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@map("content_purchases")
+}
+
+model ContentSubscription {
+  contentId Int               @id @map("content_id")
+  content   Content           @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  authorId  Int               @map("author_id")
+  author    Creator           @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  planId    Int?              @map("plan_id")
+  plan      SubscriptionPlan? @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@map("content_subscriptions")
+}
+
+model ContentSocialMedia {
+  contentId Int     @id @map("content_id")
+  content   Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  authorId  Int     @map("author_id")
+  author    Creator @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@map("content_social_medias")
+}
+
+// ============================================
+// Assignment Tables (Many-to-Many)
+// ============================================
+
+model ContentCreatorAssignment {
+  contentId     Int         @map("content_id")
+  content       Content     @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  creatorId     Int         @map("creator_id")
+  creator       Creator     @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  creatorTypeId String      @map("creator_type_id")
+  creatorType   CreatorType @relation(fields: [creatorTypeId], references: [id], onDelete: Cascade)
+
+  @@id([contentId, creatorId, creatorTypeId])
+  // 統合（付け替え）と Creator 削除の Cascade が creator_id で引くため（PK の先頭は content_id）
+  @@index([creatorId])
+  @@map("content_creator_assignment")
+}
+
+model ContentTagAssignment {
+  contentId Int     @map("content_id")
+  content   Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  tagId     Int     @map("tag_id")
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([contentId, tagId])
+  // PK は (content_id, tag_id) なので tag_id 単独では引けない。タグの統合・分割は
+  // `WHERE tag_id = ?` で付け替えるため、索引が無いと 10万行規模でフルスキャンになる
+  @@index([tagId])
+  @@map("content_tag_assignment")
+}
+
+// ============================================
+// File Metadata Table
+// ============================================
+
+model ContentFile {
+  id        Int     @id @default(autoincrement())
+  contentId Int     @map("content_id")
+  content   Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  fileIndex Int     @map("file_index")
+  fileName  String? @map("file_name")
+  length    Int? // ミリ秒（動画/音声）またはページ数（manga/CG）
+  frameRate Float?  @map("frame_rate") // fps（動画のみ。フレーム番号表示/コマ送り用）
+  fileSize  BigInt? @map("file_size") // 実際のファイルバイト数
+
+  // 音声（audio/voice）の埋め込みタグ。取り込み時に music-metadata で読む。
+  // 他の種別では null のまま。表示は audioTrackLabel 経由でファイル名へフォールバックする
+  trackTitle  String? @map("track_title")
+  trackArtist String? @map("track_artist") // コンピレーションでは曲ごとに異なる
+  albumName   String? @map("album_name")
+  trackNo     Int?    @map("track_no")
+  discNo      Int?    @map("disc_no")
+
+  /// 採録の作品ファイルから取り込んだときの元のファイル名（`CollectedFileSet.names` から finalize が写す）。
+  /// 表示とダウンロード名にだけ使い、ディスク上の名前（fileName = `0001.mp3`）は変えない — fileName は
+  /// 進捗・しおり・記事の参照の書き換えの鍵なので。手で上げた作品では null（fileName が元の名前）
+  originalName String? @map("original_name")
+
+  @@unique([contentId, fileIndex])
+  @@map("content_files")
+}
+
+// ============================================
+// Progress & Bookmark Tables
+// ============================================
+
+model ContentProgress {
+  id         Int      @id @default(autoincrement())
+  contentId  Int      @map("content_id")
+  content    Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  userId     String   @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileIndex  Int      @default(0) @map("file_index")
+  position   Int      @default(0) // ミリ秒（動画/音声）またはページ番号（manga/CG）
+  isFinished Boolean  @default(false) @map("is_finished")
+  comment    String?
+  filePath   String?  @map("file_path") // コンテナ識別: ContentFile.fileName（例: 1.cbz, page.png）
+  fileName   String?  @map("file_name") // cbz 内エントリ名（image/pdf は null）
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  // 進捗はユーザーごとに独立するため userId を含めた複合ユニークにする。
+  // Prisma の生成キー名も contentId_fileIndex → userId_contentId_fileIndex に変わる
+  @@unique([userId, contentId, fileIndex])
+  // 作品削除・ファイル差し替え時の全ユーザー横断の整合処理（applyMetaRemap 等）用
+  @@index([contentId])
+  @@map("content_progress")
+}
+
+model ContentBookmark {
+  id            Int      @id @default(autoincrement())
+  contentId     Int      @map("content_id")
+  content       Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  userId        String   @map("user_id")
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileIndex     Int      @default(0) @map("file_index")
+  positionStart Int      @default(0) @map("position_start") // ミリ秒（動画/音声）またはページ番号（manga/CG）
+  positionEnd   Int?     @map("position_end")
+  kind          String   @default("position") // 'position'（位置・区間）| 'file'（曲＝ファイル単体。時刻を持たない）
+  comment       String?
+  filePath      String?  @map("file_path") // コンテナ識別: ContentFile.fileName（例: 1.cbz, page.png）
+  fileName      String?  @map("file_name") // cbz 内エントリ名（image/pdf は null）
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  listItems BookmarkListItem[]
+
+  @@index([userId, contentId])
+  @@index([contentId])
+  @@map("content_bookmarks")
+}
+
+/// ユーザーが作るブックマークリスト。作品をまたいでブックマーク（点・区間・曲・ページ・小説の位置）を
+/// 順序つきで集める。
+///
+/// Playlist（ファイル単位の列）・ContentList（作品の棚）と別テーブルにしているのは、項目の単位が
+/// ブックマークだから。項目はブックマークを参照するだけで位置を写さない（ブックマークを直せば反映され、
+/// 消せば項目も cascade で消える）。
+///
+/// isShared を立てると他ユーザーからも閲覧できる。編集・削除は所有者のみで admin も不可（Playlist と同じ）。
+model BookmarkList {
+  id        Int      @id @default(autoincrement())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  /// src/utils/viewIcons.ts のプリセットキー。未知キーは既定へ倒す（playlist.icon と同方針）
+  icon      String   @default("bookmark")
+  /// 既定は共有しない
+  isShared  Boolean  @default(false) @map("is_shared")
+  /// サイドバーでの並び順
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  items BookmarkListItem[]
+
+  @@index([userId, sortOrder])
+  /// 共有リストの横断取得（他ユーザーのサイドバーに出す）用
+  @@index([isShared])
+  @@map("bookmark_lists")
+}
+
+/// ブックマークリストの1項目 = 1ブックマーク。
+///
+/// **contentId を持たない**。重複整理の統合・実体の共有はブックマークの contentId を updateMany で
+/// 付け替え（id は変わらない）、ファイル構成の組み直しも行を update で直すため、作品はブックマーク
+/// 経由でたどれば常に正しい。ここへ写すと付け替えから取り残されて別作品を指す。
+///
+/// 主キーは (listId, bookmarkId)。API・並べ替えとも bookmarkId で項目を名指しする。
+/// 同じブックマークを同じリストへ 2 回は入れられない。
+///
+/// position の穴（ブックマーク削除で空く）は詰めない。`orderBy: [{ position: 'asc' }, { bookmarkId: 'asc' }]`
+/// で吸収する（PlaylistItem と同方針）。作品の論理削除では消えず、欠番として表示する。
+model BookmarkListItem {
+  listId       Int             @map("list_id")
+  list         BookmarkList    @relation(fields: [listId], references: [id], onDelete: Cascade)
+  bookmarkId   Int             @map("bookmark_id")
+  bookmark     ContentBookmark @relation(fields: [bookmarkId], references: [id], onDelete: Cascade)
+  position     Int
+  /// 小説だけ: 追加した時点の本文抜粋（本文の解析はフロントでしかできないため写しを持つ）
+  excerpt      String?
+  /// 小説だけ: 追加した時点の章名
+  chapterTitle String?         @map("chapter_title")
+  createdAt    DateTime        @default(now()) @map("created_at")
+
+  @@id([listId, bookmarkId])
+  /// 並び順の取得（既定ソート）のカバリング
+  @@index([listId, position])
+  /// 所属の逆引き + ブックマーク削除時の cascade
+  @@index([bookmarkId])
+  @@map("bookmark_list_items")
+}
+
+// ============================================
+// Price Record Table
+// ============================================
+
+model PriceRecord {
+  id                 String             @id @default(uuid())
+  contentId          Int                @map("content_id")
+  content            Content            @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  priceType          String             @map("price_type") // "paid" | "list"
+  price              Decimal?
+  currency           String             @default("JPY")
+  baseAmount         Decimal?           @map("base_amount") // 記録時点の基準通貨換算額
+  baseCurrency       String             @default("JPY") @map("base_currency")
+  note               String?
+  acquiredAt         DateTime           @default(now()) @map("acquired_at")
+  // acquiredAt の時刻が分かっているか。false なら acquiredAt は暦の日付（UTC 0 時に置いた値）で、
+  // 表示も日付だけにする（server/helpers/priceRecordAcquiredAt.ts）。採録の購入は常に時刻あり
+  acquiredTimeKnown  Boolean            @default(true) @map("acquired_time_known")
+  expiresAt          DateTime?          @map("expires_at") // サブスク期限
+  subscriptionPlanId Int?               @map("subscription_plan_id")
+  subscriptionPlan   SubscriptionPlan?  @relation(fields: [subscriptionPlanId], references: [id], onDelete: Restrict)
+  /// この価格記録が採録の購入から取り込まれたものなら、その採録（1対1）。手入力なら null
+  collectedMetadata  CollectedMetadata?
+
+  // SQLite は FK 列に自動でインデックスを張らない。作品詳細の価格表と最終取得日の
+  // groupBy が contentId で、統計の期間絞り込みが acquiredAt で毎回フルスキャンしていた
+  @@index([contentId])
+  @@index([acquiredAt])
+  @@map("price_records")
+}
+
+// ============================================
+// Image Hash Table (Perceptual Hash)
+// ============================================
+
+model ImageMeta {
+  id         Int      @id @default(autoincrement())
+  contentId  Int      @map("content_id")
+  content    Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  fileIndex  Int      @map("file_index")
+  entryIndex Int?     @map("entry_index")
+  pHash64    String   @map("p_hash_64")
+  pHash256   String   @map("p_hash_256")
+  width      Int?
+  height     Int?
+  filePath   String?  @map("file_path") // コンテナ識別: ContentFile.fileName（例: 1.cbz, page.png）
+  fileName   String?  @map("file_name") // cbz 内エントリ名（image/pdf は null）
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@unique([contentId, fileIndex, entryIndex])
+  @@index([pHash64])
+  @@map("image_metas")
+}
+
+// ============================================
+// Duplicate Detection（重複検出）
+// ImageMeta が「全ページの知覚ハッシュ」なのに対し、こちらは
+// 「作品を代表する少数の指紋」で、作品同士の突き合わせ専用。
+// ============================================
+
+/// 候補生成用の粗い索引。1作品あたり最大 16（画像/動画）〜32（音声）行。
+/// ImageMeta の代替ではない — ImageMeta は全ページ、こちらは代表点だけを持つ。
+/// 縮退指紋（真っ白なページ・無音トラックなど情報量が無いもの）はここに載せない。
+/// 載せると、無関係な作品同士が最高スコアで一致し、索引のバケットも爆発する。
+model ContentFingerprint {
+  contentId Int     @map("content_id")
+  content   Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  /// 'image' | 'video' | 'audio'
+  kind      String
+  /// 代表点の順番（0..N）
+  ordinal   Int
+  /// image/video: 16桁hex（dHash64） / audio: 8桁hex（Chromaprint の 32bit サブ指紋）
+  hash      String
+
+  /// video/audio の位置（ミリ秒）。根拠表示に使う
+  posMs      Int? @map("pos_ms")
+  /// image: 由来ページ / audio: 由来トラック
+  fileIndex  Int? @map("file_index")
+  /// image: cbz 内のエントリ番号
+  entryIndex Int? @map("entry_index")
+
+  @@id([contentId, kind, ordinal])
+  /// 音声の完全一致引き用。画像/動画のブロック索引は DB に持たず、
+  /// 全件（数万行）をメモリへ読んで Map で組む — バケット上限で捨てた数を
+  /// 1 パスで数えられ、候補生成が DB 非依存の純粋関数になるため
+  @@index([kind, hash])
+  @@map("content_fingerprints")
+}
+
+/// 音声のフル指紋（BER = 不一致ビット率 の精査用）。
+/// fpcalc の既定出力 FINGERPRINT=<base64> は Chromaprint の圧縮フォーマット
+/// （ビットパッキング + デルタ符号化）で、そのままでは 32bit 語列に戻せず BER を
+/// 計算できない。`fpcalc -raw -length 120` の整数列を Int32 LE で詰める。
+model AudioFingerprint {
+  contentId  Int     @map("content_id")
+  content    Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  fileIndex  Int     @map("file_index")
+  /// ファイル全体の尺（ContentFile.length 由来）。指紋自体は先頭 120 秒ぶんしか無い
+  durationMs Int     @map("duration_ms")
+  /// サブ指紋の語数（= fingerprint.length / 4）。オフセット探索の上限計算に使う
+  frameCount Int     @map("frame_count")
+
+  fingerprint Bytes
+
+  @@id([contentId, fileIndex])
+  @@map("audio_fingerprints")
+}
+
+/// 作品の関連付け（続き・挿絵・完全版など）。本体 / バリアント・シリーズとは別の、意味付きの 1 本のつながり。
+///
+/// 1 組 1 行で、相手側には逆の呼び名で見せる（server/helpers/contentRelations/）。両端は必ず本体を指す。
+/// 向きの正規化・自己参照の禁止・所持 / 未所持の排他はアプリ側で守る。
+model ContentRelation {
+  id               Int      @id @default(autoincrement())
+  contentId        Int      @map("content_id")
+  content          Content  @relation("ContentRelationSource", fields: [contentId], references: [id], onDelete: Cascade)
+  /// 相手の作品。null = 未所持（externalTitle / externalUrl だけで指す）
+  partnerContentId Int?     @map("partner_content_id")
+  partnerContent   Content? @relation("ContentRelationPartner", fields: [partnerContentId], references: [id], onDelete: Cascade)
+  /// contentId から見た**相手の**役割。sequel / prequel / illustration / text / full / trial / related。
+  /// 所持どうしは sequel / illustration / full / related のどれかへ向きを寄せて保存する
+  role             String
+  note             String?
+  externalTitle    String?  @map("external_title")
+  externalUrl      String?  @map("external_url")
+  /// 同じ組を 2 行作らせない鍵。SQLite の UNIQUE は NULL を互いに別物とみなし、未所持の行を
+  /// 列の組では守れないため文字列で持つ（所持 = c:小:大 / 未所持 = u:contentId:URL の照合キー）
+  pairKey          String   @unique @map("pair_key")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([contentId])
+  @@index([partnerContentId])
+  @@map("content_relations")
+}
+
+/// 「このペアは重複ではない」という人の判断の記憶。
+/// スキャン結果自体は保存せず毎回索引から作り直すので、保存するのはこれだけ。
+/// contentIdA < contentIdB に正規化して保存する。
+model DuplicateDismissal {
+  contentIdA  Int      @map("content_id_a")
+  contentA    Content  @relation("DismissalA", fields: [contentIdA], references: [id], onDelete: Cascade)
+  contentIdB  Int      @map("content_id_b")
+  contentB    Content  @relation("DismissalB", fields: [contentIdB], references: [id], onDelete: Cascade)
+  dismissedAt DateTime @default(now()) @map("dismissed_at")
+
+  @@id([contentIdA, contentIdB])
+  /// SQLite は FK 列に自動で索引を張らない。PK は contentIdA 前置きなので B 単独では
+  /// 引けず、B 側の作品を削除するたび全表走査になる
+  @@index([contentIdB])
+  @@map("duplicate_dismissals")
+}
+
+// ============================================
+// Content Annotation Tables（汎用位置単位注釈）
+// entryIndex の意味はコンテンツ種別で異なる:
+//   画像/漫画: cbz エントリ番号 (0-based)
+//   動画/音声: ミリ秒位置
+//   テキスト:  文字オフセット（将来）
+//   ファイル単位 (null): 廃止済み
+// ============================================
+
+model ContentAnnotation {
+  id         Int                    @id @default(autoincrement())
+  contentId  Int                    @map("content_id")
+  content    Content                @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  fileIndex  Int                    @map("file_index")
+  entryIndex Int?                   @map("entry_index")
+  score      Int? // 0-5星 / null=未評価
+  filePath   String?                @map("file_path") // コンテナ識別: ContentFile.fileName（例: 1.cbz, page.png）
+  fileName   String?                @map("file_name") // cbz 内エントリ名（image/pdf は null）
+  tags       ContentAnnotationTag[]
+  createdAt  DateTime               @default(now()) @map("created_at")
+  updatedAt  DateTime               @updatedAt @map("updated_at")
+
+  @@unique([contentId, fileIndex, entryIndex])
+  @@map("content_annotations")
+}
+
+model ContentAnnotationTag {
+  annotationId Int               @map("annotation_id")
+  annotation   ContentAnnotation @relation(fields: [annotationId], references: [id], onDelete: Cascade)
+  tagId        Int               @map("tag_id")
+  tag          Tag               @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([annotationId, tagId])
+  // content_tag_assignment と同じ理由（統合・分割が tag_id で付け替えるため）
+  @@index([tagId])
+  @@map("content_annotation_tags")
+}
+
+/// ページ単位の表示属性。語彙は ComicInfo.xml の <Page> に固定する（独自語彙を持たない）。
+/// 既定と違うページだけ行を持つ疎な表で、3 値すべてが既定に戻ったら行ごと消す。
+/// ContentAnnotation（星・タグ = 人の評価）とは意味が違うので別テーブルにするが、
+/// 鍵とアンカー列は同型にして keep リビルドの再マップを同じ道具で回す。
+/// ビューアでは「この表の行 > cbz 同梱の ComicInfo > 幅高比の自動判定」の順で効く。
+model ContentPageAttribute {
+  id         Int     @id @default(autoincrement())
+  contentId  Int     @map("content_id")
+  content    Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  fileIndex  Int     @map("file_index")
+  entryIndex Int?    @map("entry_index")
+
+  /// ComicInfo の Type 固定語彙（FrontCover / InnerCover / Story / ... / Deleted）。null = 未指定。
+  /// SQLite に enum が無いので String + zod の enum で制約する（Platform.type と同じ流儀）
+  type       String?
+  /// null = 自動（幅高比の isWide 判定に任せる）/ true = 単独表示を強制 / false = 見開き可を強制
+  doublePage Boolean? @map("double_page")
+  /// 章題（目次に出る）。null = 無し
+  bookmark   String?
+
+  filePath  String?  @map("file_path") // コンテナ識別: ContentFile.fileName（例: 1.cbz, page.png）
+  fileName  String?  @map("file_name") // cbz 内エントリ名（image/pdf は null）
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([contentId, fileIndex, entryIndex])
+  @@map("content_page_attributes")
+}
+
+// ============================================
+// Diff Groups（作品内の差分ページのグループ）
+// ============================================
+
+/// 差分グループに属する 1 ページ。グループに属するページだけ行を持つ（未所属は行なし）。
+///
+/// 計算・保存・手動修正の単位は「家族」= 本体（root）+ childVariants で、差分パックが
+/// バリアントとして登録されていても本体の絵とペアになる。`rootContentId` は `contentId` の
+/// 親（無ければ自分）から導ける冗長列で、家族単位の findMany / deleteMany を 1 クエリで
+/// 引くために持つ。**書き込みは `persistDiffGroups` と、本体の入れ替え（promote）の
+/// `reRootDiffGroups` だけ**。入れ替えでは member 行を捨てず、`rootContentId` を新しい本体へ
+/// 付け替える（本体の計算状態 3 列も新しい本体へ付いていく）。
+///
+/// ページ番号は持たず `(contentId, fileIndex, entryIndex)` で持ち、表示時に content ごとに
+/// 解決する（`ContentPageAttribute` と同じ流儀）。子の論理削除では行が消えないので、
+/// 読む側で `deletedAt: null` の家族メンバーに絞る。
+model ContentDiffGroupMember {
+  id            Int      @id @default(autoincrement())
+  /// 家族の代表（本体）。家族単位の読み書き・削除をこの 1 列で引く
+  rootContentId Int      @map("root_content_id")
+  root          Content  @relation("DiffGroupRoot", fields: [rootContentId], references: [id], onDelete: Cascade)
+  /// このページを実際に持っている作品（本体または子バリアント）
+  contentId     Int      @map("content_id")
+  content       Content  @relation("DiffGroupPage", fields: [contentId], references: [id], onDelete: Cascade)
+  /// 家族内のグループ番号（0..）。先頭ページの順で振る
+  groupNo       Int      @map("group_no")
+  fileIndex     Int      @map("file_index")
+  entryIndex    Int?     @map("entry_index")
+  filePath      String?  @map("file_path") // コンテナ識別: ContentFile.fileName（例: 1.cbz, page.png）
+  fileName      String?  @map("file_name") // cbz 内エントリ名（image は null）
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  // SQLite の UNIQUE は NULL を別物として扱うので image 種別（entryIndex = null）では
+  // 発火しない。この制約には依存しない（保存は家族まるごと deleteMany → createMany）
+  @@unique([contentId, fileIndex, entryIndex])
+  @@index([rootContentId, groupNo])
+  @@map("content_diff_group_members")
+}
+
+// ============================================
+// Statistics Tables
+// ============================================
+
+/// 1回の閲覧セッション。ビューアーが開始時に作り、30秒ごとのハートビートで更新する。
+/// ContentProgress（現在位置を1行 upsert）と違い、こちらは時系列イベントとして積む。
+model ViewSession {
+  id     Int    @id @default(autoincrement())
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// 作品を物理削除しても統計を残すため SetNull。表示に要る値は下のスナップショットで退避する
+  contentId              Int?     @map("content_id")
+  content                Content? @relation(fields: [contentId], references: [id], onDelete: SetNull)
+  contentTypeId          String   @map("content_type_id")
+  titleSnapshot          String?  @map("title_snapshot")
+  /// 削除後も視聴制限を判定するための退避。判定は live 優先で、これは fallback
+  maturityRatingSnapshot String?  @map("maturity_rating_snapshot")
+  /// バリアントを開いても作品行は本体へ集約する（一覧は filterBuilder が parentContentId: null で絞るため）
+  rootContentId          Int?     @map("root_content_id")
+  fileIndex              Int      @default(0) @map("file_index")
+
+  startedAt DateTime @map("started_at")
+  endedAt   DateTime @map("ended_at") // 最終ハートビート時刻
+  activeMs  Int      @map("active_ms") // 壁時計の実閲覧時間（アイドル除外後）
+  contentMs Int?     @map("content_ms") // 動画/音声のみ: 作品尺で進んだ時間
+
+  /// 消費量を滞在時間バケット別に持つ。閾値を後から変えても過去分に遡って再集計できるようにするため。
+  /// 単位は unitKind が決める（page = 枚数 / char = 文字数）。ms 種別では使わず 0 のまま
+  unitKind String @map("unit_kind") // 'page' | 'char' | 'ms'
+  unitB0   Int    @default(0) @map("unit_b0") // 滞在 <1s   … 流し見・高速スクロール
+  unitB1   Int    @default(0) @map("unit_b1") // 1-3s
+  unitB2   Int    @default(0) @map("unit_b2") // 3-10s
+  unitB3   Int    @default(0) @map("unit_b3") // 10-30s
+  unitB4   Int    @default(0) @map("unit_b4") // 30s+
+
+  startPos Int? @map("start_pos")
+  endPos   Int? @map("end_pos")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([userId, startedAt])
+  /// scope=all の期間絞り込みは userId 複合インデックスの先頭列が効かないため単独でも張る
+  @@index([startedAt])
+  @@index([rootContentId, startedAt])
+  @@index([contentId])
+  @@map("view_sessions")
+}
+
+/// 作品の追加・編集で送ったファイルの記録（アップロードタスク画面の履歴）。
+/// 作成と送信段の状態はブラウザが申告し、finalize の開始・結果はサーバーが書く。
+/// サーバーが確定した状態はブラウザの申告で上書きしない（遷移の規則は applyUploadTaskEvent）。
+model UploadTask {
+  /// ブラウザのキューのジョブ id（UUID）。作成は冪等
+  id String @id
+
+  /// ユーザーを消しても履歴を残すため SetNull。表示用の名前は usernameSnapshot に控える
+  userId           String? @map("user_id")
+  user             User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  usernameSnapshot String  @map("username_snapshot")
+
+  /// 作品を物理削除しても履歴を残すため SetNull。表示は live 優先、消えていれば titleSnapshot
+  contentId     Int?     @map("content_id")
+  content       Content? @relation(fields: [contentId], references: [id], onDelete: SetNull)
+  titleSnapshot String   @map("title_snapshot")
+  contentTypeId String?  @map("content_type_id")
+
+  mode         String // 'create' | 'edit'
+  /// 'queued' | 'uploading' | 'paused' | 'finalizing' | 'completed' | 'failed' | 'cancelled'
+  status       String
+  progress     Int     @default(0)
+  errorMessage String? @map("error_message")
+  /// 失敗の種類（'abandoned' = ブラウザが閉じられた / 'server_restarted' など）。null は通常の失敗
+  errorCode    String? @map("error_code")
+
+  fileCount          Int     @map("file_count")
+  /// Int では 2 GiB を超えられないので BigInt。API では Number へ変換して返す
+  totalBytes         BigInt  @map("total_bytes")
+  /// スロットごとのファイル内訳（JSON 文字列 + zod）。中身では検索しないので子テーブルにしない
+  slotsJson          String  @map("slots_json")
+  /// 上げ直しで付け替えたブックマークの結果（JSON 文字列 + zod）。付け替えが無ければ null
+  bookmarkResultJson String? @map("bookmark_result_json")
+
+  startedAt   DateTime  @map("started_at")
+  /// 鮮度の判定専用。@updatedAt は自分の書き込みでも動くので放置の判定に使わない
+  heartbeatAt DateTime  @map("heartbeat_at")
+  finishedAt  DateTime? @map("finished_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([userId, finishedAt])
+  @@index([finishedAt])
+  @@index([status, heartbeatAt])
+  @@index([contentId])
+  @@map("upload_tasks")
+}
+
+/// 通信量の時間バケット集計。**日ではなく毎正時で持つ**のが要点で、
+/// 日境界（設定で変更可能）を書き込み時に確定してしまうと、境界を変えた日に
+/// 旧境界と新境界の行が同じ日へ合算されて静かに壊れる（元の時刻を捨てると再集計で直せない）。
+///
+/// ContentList（上記）とは逆に、ここでは **NULL を使わない**。SQLite の UNIQUE は NULL 同士を
+/// 別物として扱うため userId を nullable にすると @@unique が効かず flush ごとに重複行が積む。
+/// また Prisma の複合ユニーク入力は nullable を非 null に生成するので upsert が型で通らない。
+/// '-' = 認証前 / tusd / 静的配信などのシステム由来。センチネル値なので User への relation は張らない
+/// （FK 違反になる）。ユーザー削除時のカスケードが要る場合は削除処理側で deleteMany する。
+model TransferHourly {
+  id        Int      @id @default(autoincrement())
+  hourStart DateTime @map("hour_start") // UTC 毎正時に丸めた時刻。日への畳み込みは集計時に行う
+  userId    String   @default("-") @map("user_id")
+  category  String // video|audio|page|thumbnail|document|download|upload|api
+  direction String // down|up
+  /// 読み出すと JS bigint。集計に入れる前に必ず Number() へ落とす（res.json は BigInt を直列化できず 500 になる）
+  bytes     BigInt   @default(0)
+  requests  Int      @default(0)
+
+  @@unique([hourStart, userId, category, direction])
+  @@index([hourStart])
+  @@map("transfer_hourly")
+}
+
+// ============================================
+// Collected Metadata（採録の受け皿）
+// ============================================
+
+/// 採録の役割表記（サイトの見出し）→ 役割マスタ（CreatorType）の対応表。**採録（ブラウザ拡張）専用**。
+///
+/// ファイル形式由来（ComicInfo / ID3 等）の役割表記は `src/utils/fileMetadata/roleMap.ts` が
+/// コードで持つ。あちらは形式ごとに語彙が固定で改版でしか増えないが、採録のサイト見出しは
+/// サイトの数だけ・サイト改装のたびに増えるので、コードでなくデータで持ち、取り込みダイアログで
+/// 人が選んだ対応を溜めていく。roleMap.ts はそのままで、こちらの表を参照しない。
+///
+/// 鍵に platformId を含めるのは、同じ表記が別サイトでは別の意味になり得るから
+/// （「作者」がイラストレーターを指すサイトもある）。未知の表記は既定の役割へ寄せず
+/// 「未割当」として人に出す（この表に無い = 人がまだ決めていない）。
+model CreatorRoleAlias {
+  id Int @id @default(autoincrement())
+
+  /// 採録元。onDelete: Cascade — 対応表はそのサイトの見出しにしか意味が無く、
+  /// プラットフォームを消したら残しても参照できない行になる（CollectedMetadata と同じ理由）
+  platformId Int      @map("platform_id")
+  platform   Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+
+  /// サイトの見出しそのまま（trim + NFC、**大小は畳まない**）。
+  /// normalizeSourceRole（server/helpers/creatorRoles/normalizeSourceRole.ts）を通した値だけを書く
+  sourceRole String @map("source_role")
+
+  /// 寄せ先の役割。onDelete: Restrict — Cascade にすると役割を消した時に対応表が黙って消え、
+  /// 次の採録で同じ表記が「未割当」に戻る。DB の Restrict は背止めで、実際の 409 は
+  /// DELETE /creator-types のアプリ側ガード（使用中の件数を返す）が先に返す
+  creatorTypeId String      @map("creator_type_id")
+  creatorType   CreatorType @relation(fields: [creatorTypeId], references: [id], onDelete: Restrict)
+
+  /// 1サイト1表記1行。FK 列 platform_id の索引はこの複合 unique の先頭列で兼ねる
+  @@unique([platformId, sourceRole])
+  @@index([creatorTypeId])
+  @@map("creator_role_aliases")
+}
+
+/// 採録の「作品形式 / レーティング」表記 → マスタ id の対応表。CreatorRoleAlias と同じ
+/// 役目（サイトの見出しを人が選んだマスタへ寄せる）だが、**別テーブルにしている**。
+/// 理由: CreatorRoleAlias は寄せ先が常に CreatorType なので FK を1本張れるが、こちらは
+/// kind（'workFormat' か 'ageRating'）によって寄せ先マスタが ContentType だったり
+/// MaturityRating だったりする。1列で複数マスタを指す FK は Prisma では張れないため、
+/// targetId は素の文字列で持ち、存在確認は kind に応じてアプリ側（resolveSiteTermTarget 相当）
+/// で行う。
+///
+/// 鍵に platformId を含める理由・大小を畳まない理由は CreatorRoleAlias と同じ
+/// （表記はサイトごとに揺れ、同じ表記でもサイトが違えば別の意味になり得るため）。
+model SiteTermAlias {
+  id Int @id @default(autoincrement())
+
+  /// 採録元。onDelete: Cascade — 対応表はそのサイトの見出しにしか意味が無く、
+  /// プラットフォームを消したら残しても参照できない行になる（CreatorRoleAlias と同じ理由）
+  platformId Int      @map("platform_id")
+  platform   Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+
+  /// 'workFormat'（→ ContentType.id）か 'ageRating'（→ MaturityRating.id）
+  kind String
+
+  /// サイトの表記そのまま（trim + NFC、**大小は畳まない**）
+  sourceTerm String @map("source_term")
+
+  /// kind によって参照先マスタが変わるので FK は張らない。存在確認はアプリ側
+  targetId String @map("target_id")
+
+  /// 1サイト1種目1表記1行。FK 列 platform_id の索引はこの複合 unique の先頭列で兼ねる
+  @@unique([platformId, kind, sourceTerm])
+  @@index([kind, targetId])
+  @@map("site_term_aliases")
+}
+
+/// ブラウザ拡張が商品ページから採録したメタデータの「最新の1枚」を、1商品につき1行持つ。
+/// 履歴は持たない（再投函は上書き）。欲しいのは常に今のページの姿だから。
+///
+/// Content とは独立している。まだ買っていない / 取り込んでいない商品の採録も溜まるので、
+/// contentId を持たせて紐付けを必須にすると、取り込み前の採録が置けなくなる。
+/// 突き合わせは (platformId, externalId) 同士で行う（Content 側にも同じ組の @@unique がある）。
+model CollectedMetadata {
+  id Int @id @default(autoincrement())
+
+  /// 採録元のプラットフォーム。**未知の名前を自動作成はしない**（saveCollected の JSDoc 参照）。
+  ///
+  /// onDelete: Cascade — 採録は拡張に投函し直させればいつでも作り直せる従属データなので、
+  /// プラットフォームを消したら道連れでよい。残しても externalId だけではどのサイトの商品か
+  /// 分からず、復元も参照もできない行になる。
+  platformId Int      @map("platform_id")
+  platform   Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+
+  /// サイトが発行する商品 ID。Content.externalId と同じ値が入る（取り込み時の突き合わせ鍵）
+  externalId String @map("external_id")
+
+  /// 採録元の商品ページ URL
+  url String
+
+  /// collectedPayloadSchema（server/helpers/inbox/collectedSchema.ts）で検証した JSON 文字列。
+  /// Dashboard.body と同じ流儀で Prisma では正規化しない — サイトごとに項目が違ううえ
+  /// payload.extra は意味を解釈せず素通しで持つ約束なので、列に割ると
+  /// サイトを増やすたびにスキーマ変更が要る（＝サーバを変えない設計が壊れる）。
+  payload String
+
+  /// payload.title を検索と並び順のために写した列（非正規化するのはこの 1 項目だけ）。
+  /// 一覧の `?q=` と `?sort=title` だけが読み、表示は payload を使い続ける。
+  /// JSON 文字列に LIKE を当てると説明文やタグにも当たって結果を説明できないため、列に持つ。
+  /// 壊れた採録（title が取れなかった）は null。姿の列グループなので kept では書かない
+  title String?
+
+  /// 採録サムネイルのローカル保存先（data 相対）。投函にサムネイルが含まれていれば
+  /// その場で保存して埋める。含まれていなければ null のまま、次に絵付きで投函された時に埋まる
+  thumbnailPath String? @map("thumbnail_path")
+
+  /// 採録したサイトモジュールのバージョン。サイト改装で壊れた時に
+  /// 「どのバージョンから取れなくなったか」を切り分けるため、成功・失敗どちらにも入る
+  moduleVersion Int @map("module_version")
+
+  /// 取れなかった必須項目名の JSON 配列文字列。既定は空配列 "[]"（＝採録成功）。
+  /// payload に混ぜず列に出すのは「壊れた採録」を後から絞れるようにするため
+  /// （`where: { missing: { not: '[]' } }`）。
+  missing String @default("[]")
+
+  /// 拡張がページを採録した時刻
+  collectedAt DateTime @map("collected_at")
+  /// サーバに届いた時刻。オフラインで溜めてから一括投函されると collectedAt と大きくずれるので、
+  /// 「いつのページの姿か」と「いつ受け取ったか」は別物として必ず両方持つ
+  receivedAt  DateTime @default(now()) @map("received_at")
+
+  // ============ 買った事実（商品ページの姿とは別の材料） ============
+  //
+  // **1商品につき購入は高々1つ**として同じ行に持つ。自分のデジタルコンテンツを管理する
+  // アプリなので、返金後の再購入は後勝ちで上書きしてよく、贈答用の2冊目は扱わない。
+  // 行を分けると「購入だけある / 採録だけある」の状態が生まれ、画面も API も常に2つを
+  // 突き合わせることになる（以前は CollectedPurchase という別テーブルだった）。
+  //
+  // **姿と事実で上書きの規則が逆なのは変わらない。** payload 側は「常に一番新しい姿が残る」
+  // （古い collectedAt は採用しない・壊れた投函で成功済みを潰さない）が、購入は
+  // **無条件で後勝ち**（購入日は過去の日付で、鮮度判定を当てると初回の一括取り込みが
+  // 丸ごと捨てられる）。同じ行でも列グループごとに別の規則を当てること。
+  //
+  // **金額は money:read の枠。** 採録の一覧・単品（inbox:read で読める）の select に
+  // 下の3列を入れてはいけない（拡張のキーへ実支払額を漏らさない）。テストで機械強制している。
+
+  /// 買った時点。オフセット付き ISO 8601 で受け、取り込み時に PriceRecord.acquiredAt へ写す
+  purchasedAt        DateTime? @map("purchased_at")
+  /// purchasedAt の時刻が分かっているか。false なら purchasedAt は暦の日付（UTC 0 時に置いた値）で、
+  /// 返すときも `YYYY-MM-DD` にする（購入履歴に時刻を出さないサイト）。取り込むと価格記録も時刻不明になる
+  purchasedTimeKnown Boolean   @default(true) @map("purchased_time_known")
+
+  /// 実際に支払った額。**商品ページの表示価格（payload.price）とは別物**。
+  /// 定価 1,320 の作品を 1,188 で買う、が普通に起きる
+  price Decimal?
+
+  /// 決済通貨（ISO 4217）。**@default を置かない** —— 既定値で埋めると「取れなかった」と
+  /// 「本当に JPY」が区別できなくなる（購入を送るなら封筒側で必須にしてある）
+  currency String?
+
+  /// 人が追加/編集ページで取り込んで作品の価格記録になった印。**書くのはフォームだけ**で、
+  /// 投函も attach も金額を書かない（拡張が勝手に作品の支出を増やさないため）
+  priceRecordId String?      @unique @map("price_record_id")
+  priceRecord   PriceRecord? @relation(fields: [priceRecordId], references: [id], onDelete: SetNull)
+
+  /// 採録に添えられた実体ファイルの束（受信途中 / 完了済みで高々 1 つずつ）
+  fileSets        CollectedFileSet[]
+  /// この採録から取り込んだ記事の作品（Content.articleCollectedId）
+  articleContents Content[]          @relation("ContentArticleCollected")
+
+  /// 1商品1行。再投函は上書き（潰してよいかの規則は saveCollected 側に置く）。
+  /// FK 列 platform_id の索引もこの複合 unique の先頭列で兼ねる
+  @@unique([platformId, externalId])
+  @@map("collected_metadata")
+}
+
+/// 採録に添えられた作品の実体ファイル（原寸画像の連番・本文テキスト）の「束」。
+///
+/// **投函は作品を書き換えない**（docs/inbox-extension.md §5-3）ので、実体は Content ではなく
+/// ここと `data/.inbox/files/<id>/` にだけ置く。作品になるのは人が追加ページで取り込んだ時だけ。
+///
+/// 1 採録につき state ごとに高々 1 行（受信途中 1 つ + 完了済み 1 つ）。再投函の束は受信途中として
+/// 並走し、全ファイルが揃った瞬間に前の完了済みと入れ替わる（送り直しの途中で実体が消えない）。
+/// どのファイルが届いたかは列に持たず、置き場のファイルの有無で判断する（並列の受信が同じ行を
+/// 読み書きして競合しないように。届いたものは rename で確定する）。
+model CollectedFileSet {
+  id Int @id @default(autoincrement())
+
+  /// 採録を消したら束の行も道連れ（ディレクトリは削除側が後から消す。サムネイルと同じ順序）
+  collectedId Int               @map("collected_id")
+  collected   CollectedMetadata @relation(fields: [collectedId], references: [id], onDelete: Cascade)
+
+  /// 'pending'（受信途中）| 'complete'（全ファイル到着済み）
+  state String
+
+  /// 'images'（連番画像）| 'text'（本文）| 'audio' | 'video' | 'other'（§14）
+  kind String
+
+  /// 宣言の JSON 文字列 `[{ bytes, sha256 }, …]`。配列の位置 = 作品内の順序。宣言後は書き換えない
+  manifest String
+
+  fileCount  Int    @map("file_count")
+  /// 宣言の合計バイト数。将来の動画で 2GiB を超えうるので BigInt（読み出したら Number() へ落とす）
+  totalBytes BigInt @map("total_bytes")
+
+  /// どの時点のページの姿に添えられた実体か（封筒の collectedAt を写す）
+  collectedAt DateTime  @map("collected_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  completedAt DateTime? @map("completed_at")
+
+  /// 追加ページで作品へ取り込み、finalize が成功した時刻（取り込み済みの印）。
+  /// 取り込んだら**行は残して実体（ディレクトリ）だけ消す** —— 行を消すと、拡張が同じページを
+  /// 採録し直したときに同じ宣言が「新しい束」になり、最大 1 GiB を送り直させてしまう。
+  /// 行が残っていれば完了済みと同じ宣言として `unchanged` を返せる。取り込み済みの行は実体を
+  /// 持たないので、全体の上限の合計には数えない
+  importedAt        DateTime? @map("imported_at")
+  /// 取り込み先の作品。作品を消しても印（importedAt）は残す（SetNull）
+  importedContentId Int?      @map("imported_content_id")
+  importedContent   Content?  @relation(fields: [importedContentId], references: [id], onDelete: SetNull)
+
+  /// 要素ごとの元のファイル名の JSON 配列（audio / video / other だけ。無い要素は null）。
+  /// 宣言の同一性（manifest）には入れない — 名前だけ直した再投函で大きな束を送り直させないため。
+  /// 再投函では最新の名前で上書きする
+  names String? @map("names")
+
+  /// kind ごとに complete・pending が高々 1 行（1 採録に種類ごとの束を持つ。§14）。
+  /// FK 列 collected_id の索引もこの複合 unique の先頭列で兼ねる
+  @@unique([collectedId, kind, state])
+  @@index([importedContentId])
+  @@map("collected_file_sets")
+}

@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "commonjs",
+    "lib": ["ES2022"],
+    "outDir": "./dist/server",
+    "rootDir": ".",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "declaration": false,
+    "moduleResolution": "node",
+    "rewriteRelativeImportExtensions": true
+  },
+  "//": "prisma/seed.ts を含めるのは型崩れを検出するため。含めていなかった間に複合ユニークキーの改名（contentId_fileIndex → userId_contentId_fileIndex）に追従できず、シードが実行時に落ちていた",
+  "include": ["server/**/*", "prisma/seed.ts", "prisma/seedFiles/**/*", "prisma/seedInbox/**/*"],
+  "exclude": ["node_modules", "dist"]
+}

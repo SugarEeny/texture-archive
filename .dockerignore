@@ -1,0 +1,39 @@
+# ==============================================================================
+# TextureArchive Docker Ignore
+# ==============================================================================
+
+# Dependencies
+node_modules
+
+# Build outputs
+dist
+dist-server
+
+# Development files
+.git
+.gitignore
+.vscode
+*.md
+docs
+
+# Environment files (use docker-compose env instead)
+.env
+.env.local
+.env.development
+
+# Database files (will be mounted as volume)
+*.db
+data/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea
+*.swp
+*.swo

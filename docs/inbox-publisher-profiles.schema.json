@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "texture-archive パブリッシャーのプロフィール投函ボディ（publisher profile envelope）",
+  "description": "これは生成物です。直接編集せず `npm run inbox:schema` で再生成してください。\n生成元: server/helpers/inbox/publisherProfiles/publisherProfilesSchema.ts の publisherProfileEnvelopeSchema（POST /api/inbox/publisher-profiles）。\nブラウザ拡張が POST する封筒の形（＝送る側が満たすべき形）を表します。\n1 投函 = パブリッシャー（サークル）1 件ぶんのプロフィールです。\npublisher.name / nameReading はサイトの表記のまま送ります（読みのカタカナ・ひらがなは揃えません）。\npublisher.icon は base64（data: の頭は可）。形式・サイズはサーバーが判定します。\nアイコンの無いパブリッシャーでは icon を省略してください（省略すると前に送った画像が残ります）。\ncover は受けません（送ると 400）。JSON 本文の上限は他の口と共通の 3 MiB です。",
+  "type": "object",
+  "properties": {
+    "platform": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "platformType": {
+      "type": "string",
+      "enum": ["purchase", "subscription", "social_media"],
+      "description": "サイトごとに固定の値。仮登録の種別に使う（purchase = 購入 / subscription = 定額支援 / social_media = SNS）"
+    },
+    "publisher": {
+      "type": "object",
+      "properties": {
+        "externalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "nameReading": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "icon": {
+          "type": "string",
+          "maxLength": 14000000
+        }
+      },
+      "required": ["externalId", "name"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["platform", "publisher"],
+  "additionalProperties": false
+}

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 機能の要望
+    url: https://github.com/SugarEeny/texture-archive/discussions/categories/ideas
+    about: Issue ではなく、Discussions の Ideas に書いてください。返信や実装は約束できません
+  - name: 弱点（脆弱性）の報告
+    url: https://github.com/SugarEeny/texture-archive/security/advisories/new
+    about: Issue ではなく、こちらから非公開で知らせてください
+  - name: 使い方
+    url: https://github.com/SugarEeny/texture-archive/blob/main/docs/guide.md
+    about: 使い方の質問は受け付けていません。文書を見てください

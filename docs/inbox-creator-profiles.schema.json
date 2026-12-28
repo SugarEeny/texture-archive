@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "texture-archive クリエイターのプロフィール投函ボディ（creator profile envelope）",
+  "description": "これは生成物です。直接編集せず `npm run inbox:schema` で再生成してください。\n生成元: server/helpers/inbox/creatorProfiles/creatorProfilesSchema.ts の creatorProfileEnvelopeSchema（POST /api/inbox/creator-profiles）。\nブラウザ拡張が POST する封筒の形（＝送る側が満たすべき形）を表します。\n1 投函 = クリエイター 1 人ぶんのプロフィールです。\ncreator.links は http(s) の絶対 URL のみ（最大 30 件・1 要素 2,000 字まで）。スキーム無しの URL は 400 です。\n正規化後に重複した URL は 400 にせず、先に出たものだけが残ります\n（絶対 URL の制約と重複の畳み込みは zod の transform で処理しており、JSON Schema には出ません）。\ncreator.description は 5,000 字まで（改行は保持されます）。\ncreator.icon / creator.cover は base64（data: の頭は可）。形式・サイズはサーバーが判定します。\nこの口だけ JSON 本文の上限は 6 MiB です。",
+  "type": "object",
+  "properties": {
+    "platform": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "platformType": {
+      "type": "string",
+      "enum": ["purchase", "subscription", "social_media"],
+      "description": "サイトごとに固定の値。仮登録の種別に使う（purchase = 購入 / subscription = 定額支援 / social_media = SNS）"
+    },
+    "creator": {
+      "type": "object",
+      "properties": {
+        "externalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "links": {
+          "maxItems": 30,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "adult": {
+          "type": "boolean"
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "icon": {
+          "type": "string",
+          "maxLength": 14000000
+        },
+        "cover": {
+          "type": "string",
+          "maxLength": 14000000
+        }
+      },
+      "required": ["externalId", "name"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["platform", "creator"],
+  "additionalProperties": false
+}

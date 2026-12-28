@@ -1,0 +1,68 @@
+import { useNavigate } from 'react-router-dom';
+import { PeopleListLayout } from '@/components/people/PeopleListLayout';
+import { PeopleCollection } from '@/components/people/PeopleCollection';
+import { PeopleFavoriteFilterToggle } from '@/components/people/PeopleFavoriteFilterToggle';
+import { MasterSortSelect } from '@/components/master/MasterSortSelect';
+import { usePeopleOverview } from '@/hooks/usePeopleOverview';
+import { usePeopleListControls } from '@/hooks/usePeopleListControls';
+import { FLUSH_PX_MASTER } from '@/utils/safeArea';
+
+const SORT_OPTIONS = [
+  { key: 'name', label: '名前順' },
+  { key: 'contentCount', label: '作品数順' },
+  { key: 'favoriteOrder', label: 'お気に入り順' }
+];
+
+export default function CreatorsPage() {
+  const { people, isLoading } = usePeopleOverview('creator');
+  const navigate = useNavigate();
+  const {
+    search,
+    setSearch,
+    favoriteOnly,
+    setFavoriteOnly,
+    rows,
+    sortKey,
+    sortDir,
+    toggleSort,
+    storageKey,
+    onToggleFavorite
+  } = usePeopleListControls('creator', people);
+
+  return (
+    <div className={`h-full pt-5 ${FLUSH_PX_MASTER}`}>
+      <div className='mx-auto flex h-full max-w-6xl flex-col'>
+        <div className='flex-1 min-h-0'>
+          <PeopleListLayout
+            title='クリエイター'
+            searchValue={search}
+            onSearchChange={setSearch}
+            searchPlaceholder='名前で絞り込み'
+            countLabel={isLoading ? undefined : `${people.length}人`}
+            filterControl={
+              <PeopleFavoriteFilterToggle value={favoriteOnly} onChange={setFavoriteOnly} />
+            }
+            sortControl={
+              <MasterSortSelect
+                options={SORT_OPTIONS}
+                sortKey={sortKey}
+                sortDir={sortDir}
+                onToggle={toggleSort}
+              />
+            }
+          >
+            <PeopleCollection
+              kind='creator'
+              people={rows}
+              isLoading={isLoading}
+              search={search}
+              onPersonClick={(id) => navigate(`/creators/${id}`)}
+              onToggleFavorite={onToggleFavorite}
+              storageKey={storageKey}
+            />
+          </PeopleListLayout>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,74 @@
+# ==============================================================================
+# TextureArchive Docker Compose Configuration
+# ==============================================================================
+
+services:
+  texture-archive:
+    build:
+      context: .
+      args:
+        # Alpine の取得元。空なら既定の dl-cdn（Dockerfile の ALPINE_MIRROR）
+        ALPINE_MIRROR: ${TA_ALPINE_MIRROR:-}
+    container_name: texture-archive
+    # 動かすユーザー。既定は TrueNAS のアプリ用ユーザー apps（568:568）。データの置き場所の持ち主と
+    # そろえる（違うと書き込めずに起動が止まる）。tusd も同じにする — tusd が書いたアップロードを
+    # 本体が .staging へ rename で移すため
+    user: '${TA_UID:-568}:${TA_GID:-568}'
+    ports:
+      - '${PORT:-7842}:${PORT:-7842}'
+    volumes:
+      # DB・作品ファイル・設定の置き場所。既定はこのフォルダの data/。NAS ではデータ専用の
+      # dataset を .env の TA_DATA_DIR で指す（スナップショットと SMB 共有の対象をデータだけにする）。
+      # tusd も同じ場所を使う（アップロードを .staging へ rename で移すため、同じボリュームが要る）
+      - ${TA_DATA_DIR:-./data}:/app/data
+    environment:
+      - NODE_ENV=production
+      - PORT=${PORT:-7842}
+      # このサービスは TLS を終端しない。セッション Cookie の Secure は、空（既定）なら HTTPS で来た
+      # 要求（tailscale serve などが X-Forwarded-Proto: https を付ける）にだけ付くので、LAN の HTTP と
+      # Tailscale の HTTPS の両方でログインできる。true / false で常に付ける / 常に外す
+      - COOKIE_SECURE=${COOKIE_SECURE:-}
+      # リバースプロキシの後ろに置くときだけ設定する（X-Forwarded-For を信用する範囲。
+      # 例: TRUST_PROXY=1）。LAN から直接つながる端末があるなら空のまま
+      - TRUST_PROXY=${TRUST_PROXY:-}
+      # 書き込みを受け付ける追加の Origin（カンマ区切り）。空でも、画面を開いた URL と同じホストからの
+      # 要求は受け付ける。ブラウザ拡張（chrome-extension://<ID>）から書き込むときだけ足す
+      - ALLOWED_ORIGIN=${ALLOWED_ORIGIN:-}
+      - DATA_DIR=/app/data
+      - DATABASE_URL=file:/app/data/texture-archive.db
+      # 標準（TUS）アップロードの中継先 tusd（compose 内部サービス）
+      - TUSD_URL=http://tusd:1080
+      # tusd → Express の post-finish フックを認証する共有シークレット。設定は不要で、空なら
+      # 初回起動で data/.tusd-hook-secret を作って tusd と共有する。自分で決めたいときだけ
+      # .env に書く（tusd 側にも同じ値が渡る。使える文字は英数字と . _ ~ -）
+      - TUSD_HOOK_SECRET=${TUSD_HOOK_SECRET:-}
+    depends_on:
+      - tusd
+    restart: unless-stopped
+    # Optional: resource limits for TrueNAS Scale
+    # deploy:
+    #   resources:
+    #     limits:
+    #       memory: 512M
+    #     reservations:
+    #       memory: 256M
+
+  # Go 製 tusd（フォーク版・TUS checksum 拡張パッチ入り）。
+  # ホストへはポート非公開＝内部ネットワークのみ。ビルド元は third_party/tusd-mdc。
+  tusd:
+    build:
+      context: ./third_party/tusd-mdc
+      args:
+        ALPINE_MIRROR: ${TA_ALPINE_MIRROR:-}
+    container_name: ta-tusd
+    # 本体と同じユーザーで動かす（tusd が書いたファイルを本体が .staging へ rename するため）
+    user: '${TA_UID:-568}:${TA_GID:-568}'
+    volumes:
+      - ${TA_DATA_DIR:-./data}:/app/data
+    # 起動の手順（フックの共有シークレットを待つ・tusd の引数）はイメージの
+    # third_party/tusd-mdc/docker-entrypoint.sh にある。TrueNAS の画面に貼る YAML と同じイメージの作りに揃える
+    environment:
+      - TUSD_HOOK_SECRET=${TUSD_HOOK_SECRET:-}
+      # 本体のポートを変えたときに通知先も合わせる
+      - TUSD_HOOK_BASE=http://texture-archive:${PORT:-7842}
+    restart: unless-stopped
