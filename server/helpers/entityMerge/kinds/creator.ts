@@ -1,6 +1,6 @@
 /**
  * クリエイターの統合差分（`EntityMergeKindOps`）。3種の中で参照が最も多い
- * （付与・サブスク・SNS・購読プラン・お気に入り・リンク・別名）。
+ * （付与・サブスク・SNS・購読プラン・お気に入り・リンク・別名・「別の人」の印）。
  *
  * Creator だけ「他人の本名・別名と同じ文字列を持てる」（distinguishingText 込みで
  * 一意なだけ）ため、統合で名前を入れ替えると別名が正の名前と衝突しうる。
@@ -139,7 +139,25 @@ async function moveRefs(db: EntityMergeDb, fromId: number, toId: number): Promis
     UPDATE OR IGNORE user_favorite_creators SET creator_id = ${toId} WHERE creator_id = ${fromId}`;
   await db.$executeRaw`DELETE FROM user_favorite_creators WHERE creator_id = ${fromId}`;
 
+  await moveSeparatePairs(db, fromId, toId);
   await moveLinks(db, fromId, toId);
+}
+
+/**
+ * 「別の人」と決めた組を to へ移す。行は (小さい id, 大きい id) なので、相手ごとに並べ直して入れる。
+ * from と to の組は、統合で同じ人と決めたので捨てる
+ */
+async function moveSeparatePairs(db: EntityMergeDb, fromId: number, toId: number): Promise<void> {
+  await db.$executeRaw`
+    INSERT OR IGNORE INTO separate_creator_pairs (low_id, high_id, created_at)
+    SELECT min(other_id, ${toId}), max(other_id, ${toId}), created_at
+    FROM (
+      SELECT CASE WHEN low_id = ${fromId} THEN high_id ELSE low_id END AS other_id, created_at
+      FROM separate_creator_pairs WHERE low_id = ${fromId} OR high_id = ${fromId}
+    )
+    WHERE other_id <> ${toId}`;
+  await db.$executeRaw`
+    DELETE FROM separate_creator_pairs WHERE low_id = ${fromId} OR high_id = ${fromId}`;
 }
 
 async function moveAliases(db: EntityMergeDb, fromId: number, toId: number): Promise<void> {
@@ -212,6 +230,7 @@ export const creatorMergeOps: EntityMergeKindOps = {
     'ContentSubscription',
     'CreatorAlias',
     'CreatorLink',
+    'SeparateCreatorPair',
     'SubscriptionPlan',
     'UserFavoriteCreator'
   ]

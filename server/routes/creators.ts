@@ -9,6 +9,7 @@ import {
   createEntityIconCleanup
 } from '../helpers/entityIcon/cleanupEntityIcons';
 import { asyncHandler } from '../helpers/asyncHandler';
+import { CREATOR_USAGE_SELECT, creatorUsageCount } from '../helpers/creatorUsage';
 import { HttpError } from '../helpers/HttpError';
 import { mapPrismaError } from '../helpers/prismaErrorHandler';
 import {
@@ -25,9 +26,12 @@ import {
   type LinkInput
 } from '../helpers/entityLinks';
 import { parseNullableBoolean } from '../helpers/parseNullableBoolean';
-import { parseAliasInput, assertAliasesExcludeOwnName } from '../helpers/entityAliases';
-
-const ALIAS_SELECT = { aliases: { select: { name: true }, orderBy: { name: 'asc' as const } } };
+import {
+  ALIAS_SELECT,
+  aliasNamesOf,
+  parseAliasInput,
+  assertAliasesExcludeOwnName
+} from '../helpers/entityAliases';
 
 // GET overview/profile が拾う一覧（一覧基準: バリアント子・削除済みを除外）で共通利用
 const OVERVIEW_CONTENT_SELECT = {
@@ -77,12 +81,7 @@ export function createCreatorsRouter(db: PrismaClient, dataDir: string) {
           orderBy: { name: 'asc' },
           include: {
             _count: {
-              select: {
-                contentCreatorAssignments: true,
-                contentSubscriptions: true,
-                contentSocialMedias: true,
-                contentPurchases: true
-              }
+              select: CREATOR_USAGE_SELECT
             },
             ...ALIAS_SELECT
           }
@@ -103,12 +102,8 @@ export function createCreatorsRouter(db: PrismaClient, dataDir: string) {
       res.json(
         creators.map(({ _count, aliases, ...c }) => ({
           ...c,
-          usageCount:
-            _count.contentCreatorAssignments +
-            _count.contentSubscriptions +
-            _count.contentSocialMedias +
-            _count.contentPurchases,
-          aliases: aliases.map((a) => a.name),
+          usageCount: creatorUsageCount(_count),
+          aliases: aliasNamesOf({ aliases }),
           links: linksByCreator.get(c.id) ?? [],
           roleIds: roleIdsByCreator.get(c.id) ?? []
         }))
@@ -123,7 +118,7 @@ export function createCreatorsRouter(db: PrismaClient, dataDir: string) {
       const [creators, contents] = await Promise.all([
         db.creator.findMany({
           orderBy: { name: 'asc' },
-          include: { aliases: { select: { name: true } } }
+          include: ALIAS_SELECT
         }),
         db.content.findMany({
           where: withMaturity({ parentContentId: null, deletedAt: null }, requireScope(req)),
@@ -143,7 +138,7 @@ export function createCreatorsRouter(db: PrismaClient, dataDir: string) {
             name: c.name,
             distinguishingText: c.distinguishingText,
             iconPath: c.iconPath,
-            aliases: c.aliases.map((a) => a.name),
+            aliases: aliasNamesOf(c),
             contentCount: agg.contentCount,
             thumbnails: agg.thumbnails
           }
@@ -202,7 +197,7 @@ export function createCreatorsRouter(db: PrismaClient, dataDir: string) {
         adult: creator.adult,
         totalCount: breakdown.totalCount,
         roleCounts,
-        aliases: creator.aliases.map((a) => a.name),
+        aliases: aliasNamesOf(creator),
         links: linksByCreator.get(id) ?? []
       });
     })
@@ -278,7 +273,7 @@ export function createCreatorsRouter(db: PrismaClient, dataDir: string) {
       // ファイル名由来の NFD が混ざりうるため、書き込み時に NFC へ揃える（docs/lessons.md「Unicode 正規化」）
       const nextName = name !== undefined ? name.normalize('NFC') : existing.name;
       // 自分の名前と同じ別名は禁止。name を同時に変える場合は変更後の名前と比較する（D2）
-      const finalAliases = nextAliases ?? existing.aliases.map((a) => a.name);
+      const finalAliases = nextAliases ?? aliasNamesOf(existing);
       assertAliasesExcludeOwnName(nextName, finalAliases);
 
       try {
@@ -347,23 +342,14 @@ export function createCreatorsRouter(db: PrismaClient, dataDir: string) {
           where: { id },
           include: {
             _count: {
-              select: {
-                contentCreatorAssignments: true,
-                contentSubscriptions: true,
-                contentSocialMedias: true,
-                contentPurchases: true
-              }
+              select: CREATOR_USAGE_SELECT
             }
           }
         });
         if (!c) {
           throw new HttpError(404, 'クリエイターが見つかりません');
         }
-        const usageCount =
-          c._count.contentCreatorAssignments +
-          c._count.contentSubscriptions +
-          c._count.contentSocialMedias +
-          c._count.contentPurchases;
+        const usageCount = creatorUsageCount(c._count);
         if (usageCount > 0) {
           throw new HttpError(409, '使用中のため削除できません', { usageCount });
         }

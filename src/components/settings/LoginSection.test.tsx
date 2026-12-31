@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LoginSection } from './LoginSection';
 import { useAuth } from '@/contexts/AuthContext';
@@ -45,6 +45,16 @@ describe('LoginSection', () => {
     expect(screen.getByRole('button', { name: '変更する' })).toBeDisabled();
   });
 
+  it('パスワード欄と同じ form に、自動入力の行き先になるユーザー名欄を置く', () => {
+    render(<LoginSection />);
+    const form = screen.getByLabelText<HTMLInputElement>('現在のパスワード').form;
+    const username = form?.querySelector('input[autocomplete="username"]');
+
+    expect(username).toHaveValue('alice');
+    // 画面には出さないので、Tab の移動先にもしない
+    expect(username).toHaveAttribute('tabindex', '-1');
+  });
+
   it('確認欄が一致しないとエラーを出し送信できない', async () => {
     const user = userEvent.setup();
     render(<LoginSection />);
@@ -72,6 +82,25 @@ describe('LoginSection', () => {
     expect(
       await screen.findByText('パスワードを変更しました。他の端末のログインは無効になりました。')
     ).toBeInTheDocument();
+  });
+
+  it('Enter でも送信できる', async () => {
+    const user = userEvent.setup();
+    render(<LoginSection />);
+    await fill(user, 'oldpassword', 'newpassword1', 'newpassword1');
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(changePassword).toHaveBeenCalledWith('oldpassword', 'newpassword1'));
+  });
+
+  it('入力がそろわない間は、form が送信されても変更しない', async () => {
+    const user = userEvent.setup();
+    render(<LoginSection />);
+    await fill(user, 'oldpassword', 'newpassword1', 'different123');
+    // パスワード管理ソフトは、無効なボタンを通さず form を直接送信することがある
+    fireEvent.submit(screen.getByLabelText<HTMLInputElement>('現在のパスワード').form!);
+
+    expect(changePassword).not.toHaveBeenCalled();
   });
 
   it('サーバーエラーはメッセージとして表示する', async () => {

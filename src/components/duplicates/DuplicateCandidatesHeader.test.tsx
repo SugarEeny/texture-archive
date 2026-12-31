@@ -18,7 +18,7 @@ describe('DuplicateCandidatesHeader', () => {
     const row = screen.getByTestId('duplicate-scan-stats');
     expect(row).toHaveTextContent('候補');
     expect(row).toHaveTextContent('2');
-    expect(row).toHaveTextContent('走査 42 ・ 却下 2');
+    expect(row).toHaveTextContent('スキャン 42 ・ 却下 2');
   });
 
   it('内訳は既定で閉じ、押すと aria-expanded が true になり中身が出る', async () => {

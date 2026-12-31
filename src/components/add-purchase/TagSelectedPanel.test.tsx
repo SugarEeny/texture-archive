@@ -11,14 +11,14 @@ const tags: TagEntry[] = [
 describe('TagSelectedPanel', () => {
   it('選択済みタグが Badge で表示される', () => {
     render(<TagSelectedPanel tags={tags} onRemove={vi.fn()} />);
-    expect(screen.getByText(/SF \(ジャンル\)/)).toBeInTheDocument();
+    expect(screen.getByText(/SF/)).toBeInTheDocument();
     expect(screen.getByText(/^百合/)).toBeInTheDocument();
   });
 
   it('Badge をクリックすると onRemove(index) が呼ばれる', () => {
     const onRemove = vi.fn();
     render(<TagSelectedPanel tags={tags} onRemove={onRemove} />);
-    fireEvent.click(screen.getByText(/SF \(ジャンル\)/));
+    fireEvent.click(screen.getByText(/SF/));
     expect(onRemove).toHaveBeenCalledWith(0);
   });
 
@@ -32,5 +32,10 @@ describe('TagSelectedPanel', () => {
   it('tags が空のとき「タグなし」が表示される', () => {
     render(<TagSelectedPanel tags={[]} onRemove={vi.fn()} />);
     expect(screen.getByText('タグなし')).toBeInTheDocument();
+  });
+
+  it('emptyText で空のときの文言を変えられる', () => {
+    render(<TagSelectedPanel tags={[]} onRemove={vi.fn()} emptyText='親タグなし' />);
+    expect(screen.getByText('親タグなし')).toBeInTheDocument();
   });
 });

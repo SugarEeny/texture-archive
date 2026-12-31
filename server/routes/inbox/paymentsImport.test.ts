@@ -769,6 +769,22 @@ describe('POST /inbox/payments/import: 受け皿のプロフィールへの反�
     ]);
   };
 
+  it('同じ人の別のサイトのアカウントにも、対応が付く', async () => {
+    await addProfile();
+    const profile = await db.collectedCreatorProfile.findFirstOrThrow();
+    const { name: platformName } = await db.platform.findUniqueOrThrow({
+      where: { id: platformId }
+    });
+    await db.collectedCreatorAccount.create({
+      data: { profileId: profile.id, platformName, externalId: 'site-9', basis: 'site' }
+    });
+    const a = await addPayment('2026-01-10');
+    await post({ kind: 'new', paymentIds: [a.id], target: { platformId }, creatorId });
+    expect(
+      await db.collectedPayeeCreator.findFirst({ where: { payeeExternalId: 'site-9' } })
+    ).toMatchObject({ creatorId });
+  });
+
   it('通常の確定: クリエイターの空のアイコンが埋まり、リンクが足される', async () => {
     await addProfile();
     const a = await addPayment('2026-01-10');

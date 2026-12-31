@@ -1,3 +1,4 @@
+import { lookupAutoSplitTagIds } from './autoSplitTags';
 import type { PrismaClient, Prisma } from './prismaClient';
 
 export type TagInput = { id?: number | null; name?: string };
@@ -8,7 +9,7 @@ type Db = PrismaClient | Prisma.TransactionClient;
 /**
  * タグ入力（id または name）を **タグ ID の集合** へ解決する。
  *
- * 名前で来た場合の優先順は **別名 → タグ本体 → 新規作成**。
+ * 名前で来た場合の優先順は **別名 → タグ本体 → `キャラA(制服)` の分割 → 新規作成**。
  * 別名を先に見るのは「同じ文字列が Tag.title と TagAlias.name の両方に存在しない」
  * という不変条件の帰結で、順序が逆だと分割で消した旧名がタグ本体として再作成され、
  * 統合・分割の結果が保存のたびに巻き戻る。
@@ -33,7 +34,8 @@ export async function resolveTagIds(data: TagInput, db: Db): Promise<number[]> {
 
 /**
  * 名前をタグ ID の集合へ**引くだけ**（作らない）。優先順は `resolveTagIds` と同じ
- * **別名 → タグ本体**で、別名が複数 tagId を持てば全部、本体なら 1 件、どちらも無ければ `[]`。
+ * **別名 → タグ本体 → 分割**で、別名が複数 tagId を持てば全部、本体なら 1 件。どちらも無ければ
+ * `キャラA(制服)` を登録済みの 2 つに分けられるかを見て（`lookupAutoSplitTagIds`）、だめなら `[]`。
  *
  * 切り出してあるのは、採録の解決（`GET /inbox/collected/:id/resolved`。候補提示だけで
  * 何も書かない）が保存時と同じ優先順で引くため。別々に書くと、分割で消した旧名の扱いが
@@ -46,7 +48,9 @@ export async function lookupTagIds(name: string, db: Db): Promise<number[]> {
   if (aliases.length > 0) return aliases.map((a) => a.tagId);
 
   const existing = await db.tag.findFirst({ where: { title: nfcName } });
-  return existing ? [existing.id] : [];
+  if (existing) return [existing.id];
+
+  return (await lookupAutoSplitTagIds([nfcName], db)).get(nfcName) ?? [];
 }
 
 /**

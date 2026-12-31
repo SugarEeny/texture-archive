@@ -1,31 +1,33 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { countSortChoices, textSortChoices } from '@/utils/masterSort';
 import { MasterSortSelect } from './MasterSortSelect';
 
-const options = [
-  { key: 'name', label: '名前順' },
-  { key: 'usageCount', label: '使用件数順' }
-];
+const options = [...textSortChoices('name', '名前'), ...countSortChoices('usageCount', '件数')];
 
 describe('MasterSortSelect', () => {
-  it('トリガーがレンダリングされる', () => {
-    render(<MasterSortSelect options={options} sortKey={null} sortDir='asc' onToggle={vi.fn()} />);
-    expect(screen.getByRole('combobox')).toBeInTheDocument();
+  it('何も選んでいなければ「並び替え」と出す', () => {
+    render(<MasterSortSelect options={options} sortKey={null} sortDir='asc' onChange={vi.fn()} />);
+    expect(screen.getByRole('combobox')).toHaveTextContent('並び替え');
   });
 
-  it('オプションを選択すると onToggle が呼ばれる', async () => {
-    const onToggle = vi.fn();
-    render(<MasterSortSelect options={options} sortKey={null} sortDir='asc' onToggle={onToggle} />);
+  it('1 回選ぶだけで、項目と向きの両方が決まる', async () => {
+    const onChange = vi.fn();
+    render(<MasterSortSelect options={options} sortKey={null} sortDir='asc' onChange={onChange} />);
     await userEvent.click(screen.getByRole('combobox'));
-    await userEvent.click(screen.getByRole('option', { name: '名前順' }));
-    expect(onToggle).toHaveBeenCalledWith('name');
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      '名前の昇順',
+      '名前の降順',
+      '件数が多い順',
+      '件数が少ない順'
+    ]);
+    await userEvent.click(screen.getByRole('option', { name: '件数が多い順' }));
+    expect(onChange).toHaveBeenCalledWith('usageCount', 'desc');
   });
 
-  it('sortKey に対応するラベルがトリガーに表示される', () => {
-    render(
-      <MasterSortSelect options={options} sortKey='usageCount' sortDir='asc' onToggle={vi.fn()} />
-    );
-    expect(screen.getByRole('combobox')).toHaveTextContent('使用件数順');
+  it('同じ項目でも、向きに合うほうを選択中として出す', () => {
+    render(<MasterSortSelect options={options} sortKey='name' sortDir='desc' onChange={vi.fn()} />);
+    expect(screen.getByRole('combobox')).toHaveTextContent('名前の降順');
   });
 });

@@ -27,6 +27,12 @@ export type FinalizeEvent =
   | { type: 'result'; success: true; path: string; variantIds: { slotIndex: number; id: number }[] }
   | { type: 'result'; success: false; error: string; step?: StepCode };
 
+/**
+ * 進捗・結果の出し先。HTTP では NDJSON の応答へ、サーバー内の裏の処理ではタスクの進捗へ流す
+ * （確定処理の本体が express の Response を知らずに済むようにするための境目）。
+ */
+export type FinalizeEmit = (event: FinalizeEvent) => void;
+
 export function writeFinalizeEvent(res: Response, event: FinalizeEvent): void {
   res.write(JSON.stringify(event) + '\n');
 }

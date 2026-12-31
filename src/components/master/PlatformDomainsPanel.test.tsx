@@ -76,4 +76,22 @@ describe('PlatformDomainsPanel', () => {
     render(<Harness />);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('人ごとのページを貼ると広げる案を出し、押すと置き換わって案は消える', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.type(input(), 'https://creator-a.example.net/posts{Enter}');
+    await user.click(screen.getByRole('button', { name: 'example.net に広げる' }));
+    expect(screen.getByRole('button', { name: 'example.net を削除' })).toBeInTheDocument();
+    expect(screen.queryByText('creator-a.example.net')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /に広げる/ })).not.toBeInTheDocument();
+  });
+
+  it('登録済みのドメインにも広げる案を出す。広げる必要が無ければ出さない', () => {
+    const { unmount } = render(<Harness initial={['creator-a.example.net']} />);
+    expect(screen.getByRole('button', { name: 'example.net に広げる' })).toBeInTheDocument();
+    unmount();
+    render(<Harness initial={['example.com', 'www.example.org']} />);
+    expect(screen.queryByRole('button', { name: /に広げる/ })).not.toBeInTheDocument();
+  });
 });

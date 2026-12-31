@@ -21,11 +21,11 @@ describe('useCreatorChoice', () => {
     expect(result.current.changed).toBe(true);
   });
 
-  it('候補がちょうど 1 件ならそれが既定', () => {
+  it('サーバーが決めていなければ、候補が 1 件でも既定にしない', () => {
     const { result } = renderHook(() =>
       useCreatorChoice(mk({ creatorCandidates: [{ id: 8, name: 'y' }] as never }))
     );
-    expect(result.current.selectedCreatorId).toBe(8);
+    expect(result.current.selectedCreatorId).toBeNull();
   });
 
   it('決まらなければ null', () => {

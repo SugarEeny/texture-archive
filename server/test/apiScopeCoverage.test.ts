@@ -44,6 +44,7 @@ import { createSettingsViewsRouter } from '../routes/settings/views';
 import { createSettingsStatsRouter } from '../routes/settings/stats';
 import { createSettingsHomeRouter } from '../routes/settings/home';
 import { createSettingsNewBadgeRouter } from '../routes/settings/newBadge';
+import { createSettingsTagOrderRouter } from '../routes/settings/tagOrder';
 import { createSettingsBookmarkListPlaybackRouter } from '../routes/settings/bookmarkListPlayback';
 import { createSettingsSharedVisibilityRouter } from '../routes/settings/sharedVisibility';
 import { createVideoRouter } from '../routes/video';
@@ -58,6 +59,7 @@ import { createStatsRouter } from '../routes/stats';
 import { createAudioRouter } from '../routes/audio';
 import { createDocumentRouter } from '../routes/document';
 import { createExportRouter } from '../routes/export';
+import { createFolderImportRouter } from '../routes/folderImport';
 import { createBackupsRouter } from '../routes/backups';
 import { RestoreGate } from '../helpers/backup/restoreGate';
 import { createMasterCsvRouter } from '../routes/masterCsv';
@@ -149,6 +151,7 @@ function buildAllRouters(): Router[] {
     createSettingsStatsRouter(dataDir, db),
     createSettingsHomeRouter(db),
     createSettingsNewBadgeRouter(db),
+    createSettingsTagOrderRouter(db),
     createSettingsBookmarkListPlaybackRouter(db),
     createSettingsSharedVisibilityRouter(db),
     createVideoRouter(db, dataDir, transcoder),
@@ -161,6 +164,12 @@ function buildAllRouters(): Router[] {
     createAudioRouter(db, dataDir),
     createDocumentRouter(db, dataDir),
     createExportRouter(db, dataDir),
+    createFolderImportRouter({
+      db,
+      dataDir,
+      importDir: '/nonexistent',
+      registry: new BackgroundTaskRegistry()
+    }),
     createBackupsRouter({
       db,
       dataDir,

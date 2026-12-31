@@ -70,6 +70,10 @@ const IPV4_RE = /^\d{1,3}(\.\d{1,3}){3}$/;
  * 呼び出し側はこの順に `platform_domains.domain` を引き、最初に当たったものを採る
  * （`creator.example.net` は `example.net` の登録でも拾える）。
  *
+ * `www.` 付きの登録も続けて見る。サイトの URL を貼って登録すると `www.example.net` になり、
+ * そのままでは人ごとのサブドメイン（`creator.example.net`）を拾えないため。
+ * `www.` なしの登録があればそちらが先に当たる。1 ラベル（`net`）には付けない。
+ *
  * IP アドレスは分割しない（`168.1.1` を引いても意味が無い）。
  * IPv4 は全ラベルが数字で4つ、IPv6 は `[` 始まりで判定する。
  */
@@ -79,11 +83,25 @@ export function domainCandidates(hostname: string): string[] {
   if (host.startsWith('[') || IPV4_RE.test(host)) return [host];
 
   const labels = host.split('.');
-  const candidates: string[] = [];
+  // `www.example.org` は自身と親の両方から同じ候補が出るので、重ねない（先に出た順を保つ）
+  const candidates = new Set<string>();
   for (let i = 0; i < labels.length; i += 1) {
-    candidates.push(labels.slice(i).join('.'));
+    const domain = labels.slice(i).join('.');
+    candidates.add(domain);
+    if (domain.includes('.') && !domain.startsWith('www.')) candidates.add(`www.${domain}`);
   }
-  return candidates;
+  return [...candidates];
+}
+
+/**
+ * `*.example.net`（すべてのサブドメイン）の書き方を `example.net` へ直す。親の登録だけで
+ * サブドメインも判定できるので、`*.` は保存しない。
+ * `*.com` のように後ろが 1 ラベルのものは広すぎるので null。先頭以外の `*` は残す（呼び出し側が弾く）。
+ */
+export function stripWildcard(hostname: string): string | null {
+  if (!hostname.startsWith('*.')) return hostname;
+  const rest = hostname.slice(2);
+  return rest.includes('.') ? rest : null;
 }
 
 /** punycode 化後のラベルとして許す文字。`_` 付きや `[` 始まりの IPv6 リテラルは弾く */
@@ -108,8 +126,9 @@ function hasControlChar(value: string): boolean {
  *
  * - URL を丸ごと貼られた場合はホスト名だけを取り出す（`https://example.com/foo` → `example.com`）
  * - 素のホスト名は trim + 小文字化。末尾のドット・先頭末尾のスラッシュを除去
- * - **`www.` は除去しない**。「www 付きだけを登録したい」意図を壊さないため
- *   （親ドメインへのフォールバックは利用側の `domainCandidates` が担う）
+ * - **`www.` は除去しない**（入力したとおりに保存する）。`www.` 付きでも人ごとのサブドメインを
+ *   拾えるようにするのは、利用側の `domainCandidates` が担う
+ * - 先頭の `*.` は落とす（`stripWildcard`）
  * - ドメインとして成立しない文字列（空 / 空白・制御文字を含む / 空ラベル /
  *   `http`・`https` 以外のスキーム / ポート付き / IPv6 リテラル）は null。
  *   `.` を含まない単一ラベル（`localhost`）と IPv4 リテラルは許可する
@@ -123,7 +142,7 @@ export function normalizeDomainInput(input: string): string | null {
   const stripped = trimmed.replace(/^\/+/, '').replace(/\/+$/, '');
   const url = normalizeLinkUrl(stripped);
   if (!url) return null;
-  const hostname = extractHostname(url);
+  const hostname = stripWildcard(extractHostname(url) ?? '');
   if (!hostname) return null;
 
   const labels = hostname.split('.');

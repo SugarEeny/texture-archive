@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { TagSuggestion } from '../../services/api';
 import type { TagCategoryItem } from '../common/TagCategoryBrowser';
-import { formatTagName } from '../../utils/tagUtils';
+import { useTagLabel } from '../../hooks/useTagLabel';
 
 interface Props {
   categories: TagCategoryItem[];
@@ -36,6 +36,7 @@ export function TagCandidatePanel({
   markNew
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const tagLabel = useTagLabel();
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -122,7 +123,7 @@ export function TagCandidatePanel({
                 onClick={() => onTagClick(tag)}
               >
                 {tagPrefix}
-                {formatTagName(tag.name, tag.primaryParentTitle)}
+                {tagLabel(tag)}
                 {markNew?.(tag) && (
                   <span className='ml-1 text-[10px] text-muted-foreground'>新規</span>
                 )}

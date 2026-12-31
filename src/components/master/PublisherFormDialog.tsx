@@ -91,6 +91,7 @@ export function PublisherFormDialog({
         onOpenChange(next);
       }}
       title={title}
+      recordId={initialValues?.id}
       fields={FIELDS}
       initialValues={
         initialValues

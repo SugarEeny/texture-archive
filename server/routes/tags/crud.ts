@@ -4,7 +4,7 @@ import { asyncHandler } from '../../helpers/asyncHandler';
 import { HttpError } from '../../helpers/HttpError';
 import { mapPrismaError } from '../../helpers/prismaErrorHandler';
 import { removeTagIcons } from '../../helpers/tags/removeTagIcons';
-import { normalizeAliasList } from '../../helpers/entityAliases';
+import { ALIAS_SELECT, aliasNamesOf, normalizeAliasList } from '../../helpers/entityAliases';
 import { requireScope } from '../../middleware/accessScope';
 import { isTagVisible, tagVisibleWhere } from '../../helpers/tagScope';
 import { invalidateStatsCache } from '../../helpers/stats/statsCache';
@@ -104,7 +104,7 @@ export function createTagsCrudRouter(db: PrismaClient, dataDir: string) {
             parents: { select: { parentId: true, parent: { select: { adult: true } } } },
             // 1000タグ規模を全件返すので、別名はタグごとの追加クエリ（N+1）ではなく
             // この select に相乗りさせて一括で取る
-            aliases: { select: { name: true }, orderBy: { name: 'asc' } },
+            ...ALIAS_SELECT,
             _count: { select: { contentTagAssignments: true } }
           },
           orderBy: { title: 'asc' }
@@ -127,7 +127,7 @@ export function createTagsCrudRouter(db: PrismaClient, dataDir: string) {
             parentIds: t.parents
               .filter((r) => isTagVisible(scope, r.parent.adult))
               .map((r) => r.parentId),
-            aliases: t.aliases.map((a) => a.name),
+            aliases: aliasNamesOf(t),
             usageCount: t._count.contentTagAssignments,
             contentCount: activeCounts.get(t.id) ?? 0,
             trashedCount: trashedCounts.get(t.id) ?? 0

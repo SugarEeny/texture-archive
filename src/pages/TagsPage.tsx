@@ -14,10 +14,11 @@ import { useTagOverview } from '@/hooks/useTagOverview';
 import { useTagListControls } from '@/hooks/useTagListControls';
 import { setPeopleViewMode } from '@/utils/peopleViewStore';
 import { FLUSH_PX_MASTER } from '@/utils/safeArea';
+import { countSortChoices, textSortChoices } from '@/utils/masterSort';
 
 const SORT_OPTIONS = [
-  { key: 'title', label: '名前順' },
-  { key: 'contentCount', label: '作品数順' }
+  ...textSortChoices('title', '名前'),
+  ...countSortChoices('contentCount', '作品')
 ];
 
 // カード: 正方形の画像が主役なので、人物カード（432px）より細かい 160px を最小幅にする
@@ -77,7 +78,7 @@ export default function TagsPage() {
                 options={SORT_OPTIONS}
                 sortKey={c.sortKey}
                 sortDir={c.sortDir}
-                onToggle={c.toggleSort}
+                onChange={c.setSort}
               />
             }
           >

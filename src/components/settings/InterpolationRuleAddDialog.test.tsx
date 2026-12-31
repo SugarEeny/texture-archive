@@ -54,19 +54,28 @@ describe('InterpolationRuleAddDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(api.getAllTags).mockResolvedValue(TAGS);
-    vi.mocked(api.getTagCategories).mockResolvedValue([{ id: 1, name: 'ジャンル' }]);
+    vi.mocked(api.getTagCategories).mockResolvedValue([
+      { id: 1, name: 'ジャンル', autoSplit: false }
+    ]);
   });
 
-  it('タグは使用数の多い順に並べ、親タイトル付きで表示する', async () => {
+  it('タグは使用数の多い順に並べる', async () => {
     setup();
     // 使用数10の「写真」が先に来る
     const buttons = await screen.findAllByRole('button', { name: /写真|ドット絵/ });
-    expect(buttons.map((b) => b.textContent)).toEqual(['写真', 'ドット絵 (ジャンル)']);
+    expect(buttons.map((b) => b.textContent)).toEqual(['写真', 'ドット絵']);
+  });
+
+  it('追加とキャンセルは、スクロールする本文の外に置く', () => {
+    setup();
+    const body = screen.getByTestId('modal-scroll-body');
+    for (const name of ['追加', 'キャンセル'])
+      expect(body).not.toContainElement(screen.getByRole('button', { name }));
   });
 
   it('すでにルールがあるタグは選べない（disabled）', async () => {
     setup([5]);
-    expect(await screen.findByRole('button', { name: 'ドット絵 (ジャンル)' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'ドット絵' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '写真' })).toBeEnabled();
   });
 
@@ -78,7 +87,11 @@ describe('InterpolationRuleAddDialog', () => {
     expect(submit).toBeEnabled();
   });
 
-  it('選んだタグと補間を onAdd に渡し、tagTitle は formatTagName 済みにする', async () => {
+  it('同名のタグがあれば親の名前を添え、tagTitle もその名前で渡す', async () => {
+    vi.mocked(api.getAllTags).mockResolvedValue([
+      ...TAGS,
+      { ...TAGS[0], id: 8, primaryParentTitle: '技法' }
+    ]);
     const { user, onAdd } = setup();
     await user.click(await screen.findByRole('button', { name: 'ドット絵 (ジャンル)' }));
     await user.click(screen.getByRole('radio', { name: '滑らか' }));

@@ -65,6 +65,7 @@ export function buildPlanFilterDefs(
       options: platformOptions,
       resolveLabel: resolvePlatformLabel,
       valuesOf: (p) => p.platformIds.map(String),
+      allowMatchAll: true,
       labelsReady: labelsReady.platform
     },
     {

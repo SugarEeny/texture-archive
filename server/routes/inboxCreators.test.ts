@@ -186,6 +186,62 @@ describe('GET /api/inbox/creators', () => {
     expect(item.profile?.pending).toBe(true);
   });
 
+  describe('名前以外の手がかり', () => {
+    const creatorNamed = (name: string, url?: string) =>
+      db.creator.create({ data: { name, links: url ? { create: { url } } : undefined } });
+    const viaOf = async () => {
+      const [item] = await itemsOf();
+      const { match, creatorCandidates } = item;
+      return { match, candidates: creatorCandidates.map((c) => [c.id, c.via]) };
+    };
+
+    it('同じ先へのリンクがある人を候補に出す（それだけでは決めない）', async () => {
+      const { id } = await creatorNamed('みずたま', 'https://x.com/mizutama');
+      await addProfile('n', { links: JSON.stringify(['https://twitter.com/Mizutama']) });
+      expect(await viaOf()).toEqual({ match: null, candidates: [[id, 'link']] });
+    });
+
+    it('大勢が持つリンクは手がかりにしない', async () => {
+      for (const name of ['A', 'B', 'C', 'D']) await creatorNamed(name, 'https://example.com/ev');
+      await addProfile('n', { links: JSON.stringify(['https://example.com/ev']) });
+      expect(await viaOf()).toEqual({ match: null, candidates: [] });
+    });
+
+    it('片方のプロフィールだけがリンクしている人を、候補の先頭に出す', async () => {
+      const other = await db.platform.create({ data: { name: '別サイト' } });
+      const linked = await creatorNamed('みずたま');
+      await db.collectedPayeeCreator.create({
+        data: { platformId: other.id, payeeExternalId: '100', creatorId: linked.id }
+      });
+      const p = await addProfile('n');
+      await db.collectedCreatorAccount.create({
+        data: { profileId: p.id, platformName: '別サイト', externalId: '100', basis: 'link' }
+      });
+      expect(await viaOf()).toEqual({ match: null, candidates: [[linked.id, 'account']] });
+      // 名前の一致が別の人を指しているあいだは、名前の一致でも決めない
+      const named = await creatorNamed('プロフィール名-n');
+      expect(await viaOf()).toEqual({
+        match: null,
+        candidates: [
+          [linked.id, 'account'],
+          [named.id, 'name']
+        ]
+      });
+    });
+
+    it('末尾の告知を除いて同じ人が 1 人なら、名前の一致として決める', async () => {
+      const { id } = await creatorNamed('みずたま@C104 日曜西B-02b');
+      await addProfile('n', { name: 'みずたま@C105 土曜東A-01a' });
+      expect(await viaOf()).toEqual({ match: 'name', candidates: [[id, 'announcement']] });
+    });
+
+    it('「@」より前が同じだけなら、候補に出すだけにする', async () => {
+      const { id } = await creatorNamed('みずたま@水玉工房');
+      await addProfile('n', { name: 'みずたま' });
+      expect(await viaOf()).toEqual({ match: null, candidates: [[id, 'at']] });
+    });
+  });
+
   it('覚えた対応があれば match=remembered。反映先が同じならプロフィールは処理済み、違えば未処理', async () => {
     const creator = await db.creator.create({ data: { name: '作家' } });
     const other = await db.creator.create({ data: { name: '別の作家' } });
@@ -296,6 +352,28 @@ describe('POST /api/inbox/creators/confirm', () => {
       (await db.collectedCreatorProfile.findUniqueOrThrow({ where: { id: p.id } }))
         .reflectedCreatorId
     ).toBe(creatorId);
+  });
+
+  it('同じ人の別のサイトのアカウントにも、対応が付く', async () => {
+    const p = await addProfile('site-1');
+    await db.collectedCreatorAccount.create({
+      data: {
+        profileId: p.id,
+        platformName: 'テスト支援サイト',
+        externalId: 'site-9',
+        basis: 'site'
+      }
+    });
+    expect((await post(body())).status).toBe(200);
+    expect(
+      await db.collectedPayeeCreator.findMany({
+        select: { payeeExternalId: true, creatorId: true },
+        orderBy: { id: 'asc' }
+      })
+    ).toEqual([
+      { payeeExternalId: 'site-1', creatorId },
+      { payeeExternalId: 'site-9', creatorId }
+    ]);
   });
 
   it('プロフィールしか無い人も確定できる（プランの件数は 0、profile あり）', async () => {

@@ -22,7 +22,8 @@ export const USER_SETTING_KEYS = [
   'home',
   'newBadge',
   'bookmarkListPlayback',
-  'sharedVisibility'
+  'sharedVisibility',
+  'tagOrder'
 ] as const;
 export type UserSettingKey = (typeof USER_SETTING_KEYS)[number];
 
@@ -130,6 +131,19 @@ export const sharedVisibilitySettingSchema = z
 
 export type SharedVisibilitySetting = z.infer<typeof sharedVisibilitySettingSchema>;
 
+/**
+ * タグの候補（作品の追加・編集のタグ欄、絞り込みのタグ欄など）を並べる順。
+ *
+ * - `usage`（既定）— 使用件数の多い順
+ * - `name` — 名前順
+ * - `newest` — 新しく登録した順
+ */
+export const tagOrderSettingSchema = z
+  .object({ order: z.enum(['usage', 'name', 'newest']).default('usage') })
+  .strict();
+
+export type TagOrderSetting = z.infer<typeof tagOrderSettingSchema>;
+
 export interface UserSettings {
   viewer: ViewerSettings;
   views: CustomView[];
@@ -138,6 +152,7 @@ export interface UserSettings {
   newBadge: NewBadgeSetting;
   bookmarkListPlayback: BookmarkListPlaybackSetting;
   sharedVisibility: SharedVisibilitySetting;
+  tagOrder: TagOrderSetting;
 }
 
 /** 未保存のユーザーに返す既定値。appSettings の既定と同じ見た目にする */
@@ -158,5 +173,6 @@ export const defaultUserSettings: UserSettings = {
     keepPlaying: false,
     keepProgress: true
   },
-  sharedVisibility: { bookmarkLists: true, contentLists: true, playlists: true, dashboards: true }
+  sharedVisibility: { bookmarkLists: true, contentLists: true, playlists: true, dashboards: true },
+  tagOrder: { order: 'usage' }
 };

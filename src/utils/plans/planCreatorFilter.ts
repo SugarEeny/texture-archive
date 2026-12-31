@@ -14,15 +14,12 @@ export function planCreatorKeyOf(
 }
 
 /**
- * 選択の既定。覚えた対応 / 名前で一致（`creator`）→ 候補がちょうど 1 件ならその候補 → null（人が選ぶ）。
+ * 選択の既定。覚えた対応 / 名前で一致（`creator`）→ null（人が選ぶ）。
+ * 候補には弱い手がかり（同じリンクなど）も混ざるので、1 件だけでも既定にはしない。
  * 決済の右ペイン（`useCreatorChoice`）と同じ規則。
  */
-export function defaultPlanCreatorId(
-  item: Pick<PlanCreatorItem, 'creator' | 'creatorCandidates'>
-): number | null {
-  return (
-    item.creator?.id ?? (item.creatorCandidates.length === 1 ? item.creatorCandidates[0].id : null)
-  );
+export function defaultPlanCreatorId(item: Pick<PlanCreatorItem, 'creator'>): number | null {
+  return item.creator?.id ?? null;
 }
 
 /** 確定の結果の一文。結べなかった行（衝突）があれば名前を添える */

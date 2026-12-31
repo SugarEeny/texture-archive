@@ -74,14 +74,19 @@ describe('extractHostname', () => {
 });
 
 describe('domainCandidates', () => {
-  it('完全一致から左のラベルを1つずつ削った候補列を作る', () => {
+  it('完全一致から左のラベルを1つずつ削り、それぞれに www. 付きの登録を続けた候補列を作る', () => {
     expect(domainCandidates('creator.example.net')).toEqual([
       'creator.example.net',
+      'www.creator.example.net',
       'example.net',
+      'www.example.net',
       'net'
     ]);
+    expect(domainCandidates('example.com')).toEqual(['example.com', 'www.example.com', 'com']);
+  });
+
+  it('www. で始まるホスト名に www. を重ねない', () => {
     expect(domainCandidates('www.example.org')).toEqual(['www.example.org', 'example.org', 'org']);
-    expect(domainCandidates('example.com')).toEqual(['example.com', 'com']);
   });
 
   it('ラベルが1つなら自身のみ', () => {
@@ -96,7 +101,7 @@ describe('domainCandidates', () => {
   });
 
   it('数字を含むホスト名でも IPv4 でなければ分割する', () => {
-    expect(domainCandidates('1.2.3')).toEqual(['1.2.3', '2.3', '3']);
+    expect(domainCandidates('1.2.3')).toEqual(['1.2.3', 'www.1.2.3', '2.3', 'www.2.3', '3']);
   });
 
   it('空文字は空配列', () => {
@@ -122,9 +127,20 @@ describe('normalizeDomainInput', () => {
   });
 
   it('www. は除去しない', () => {
-    // 「www 付きだけを登録したい」意図を壊さない。親へのフォールバックは
-    // 利用側の domainCandidates が担うため、残しても引き当ては失敗しない
+    // 入力したとおりに保存する。www. 付きの登録も利用側の domainCandidates が見るので、
+    // 残しても引き当ては失敗しない
     expect(normalizeDomainInput('www.example.com')).toBe('www.example.com');
+  });
+
+  it('先頭の *. は落とす（すべてのサブドメインは、親の登録だけで判定できる）', () => {
+    expect(normalizeDomainInput('*.example.com')).toBe('example.com');
+    expect(normalizeDomainInput('https://*.example.com/')).toBe('example.com');
+  });
+
+  it('*. の後ろが 1 ラベルなら広すぎるので null。先頭以外の * も null', () => {
+    expect(normalizeDomainInput('*.com')).toBeNull();
+    expect(normalizeDomainInput('a.*.example.com')).toBeNull();
+    expect(normalizeDomainInput('*')).toBeNull();
   });
 
   it('末尾のドット・先頭末尾のスラッシュを除去する', () => {

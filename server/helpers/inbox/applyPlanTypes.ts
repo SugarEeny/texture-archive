@@ -86,6 +86,9 @@ export const CONTENT_SELECT = {
   contentPurchase: {
     select: { authorId: true, publisher: { select: { id: true, name: true } } }
   },
+  // フォルダからの取り込みで「不明」のまま残っているかを見る
+  contentSubscription: { select: { author: { select: { id: true, name: true } } } },
+  contentSocialMedia: { select: { author: { select: { id: true, name: true } } } },
   contentCreatorAssignments: {
     select: { creatorId: true, creatorTypeId: true, creator: { select: { name: true } } }
   },

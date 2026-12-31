@@ -1,5 +1,5 @@
-import type { CsvCells, MasterCsvColumn } from '../dto';
-import { joinList } from '../csvRecords';
+import type { CsvCells, MasterCsvColumn, MasterCsvDiffField, MasterCsvRef } from '../dto';
+import { joinList, splitList } from '../csvRecords';
 import type { TagSnapshot, TagSnapshotRow } from './snapshot';
 
 /**
@@ -63,6 +63,27 @@ export function tagToCells(row: TagSnapshotRow, snapshot: TagSnapshot): CsvCells
     primary_parent_title: cell(row.primaryParentId === null ? '' : titleOf(row.primaryParentId)),
     usage_count: String(row.usageCount)
   };
+}
+
+/** 他のタグを ID で指す列 */
+const PARENT_REF_COLUMNS: ReadonlySet<string> = new Set(['parent_ids', 'primary_parent_id']);
+
+/**
+ * 親の列の差分に、指しているタグの名前を付ける。旧は適用前・新は適用後の名前で引くので、
+ * 同じ CSV で親の名前も変えたときに左右が食い違わない
+ */
+export function parentRefs(
+  field: MasterCsvDiffField,
+  before: TagSnapshot,
+  after: TagSnapshot
+): MasterCsvDiffField['refs'] {
+  if (!PARENT_REF_COLUMNS.has(field.column)) return undefined;
+  const resolve = (value: string, snapshot: TagSnapshot): MasterCsvRef[] =>
+    splitList(value).map((part) => {
+      const id = Number(part);
+      return { id, name: snapshot.byId.get(id)?.title ?? '' };
+    });
+  return { before: resolve(field.before, before), after: resolve(field.after, after) };
 }
 
 /** 書き出し用の行列（1 行目はヘッダ）。列の順序は `TAG_CSV_COLUMNS` が唯一の正 */

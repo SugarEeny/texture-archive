@@ -60,6 +60,7 @@ export function SettingsSidebar({
           onChange={(e) => setQuery(e.target.value)}
           placeholder='設定を検索'
           aria-label='設定を検索'
+          autoComplete='off'
           className='rounded-lg px-9'
         />
         {query !== '' && (

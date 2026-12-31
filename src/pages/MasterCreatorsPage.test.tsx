@@ -205,10 +205,18 @@ describe('MasterCreatorsPage', () => {
     expect(frame.parentElement).toBe(getRowButton('花子'));
   });
 
-  it('行をクリックすると編集モーダルが開く', async () => {
+  it('行をクリックすると編集モーダルが開き、その行の ID が出る', async () => {
     await renderPage();
     await userEvent.click(getRowButton('花子'));
     expect(screen.getByText('クリエイターを編集')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ID 1 をコピー' })).toBeInTheDocument();
+  });
+
+  it('検索欄に ID を入れると、その ID の行だけが残る', async () => {
+    await renderPage();
+    await userEvent.type(screen.getByPlaceholderText('キーワード・ID で絞り込み'), '2');
+    expect(getRowButton('太郎')).toBeInTheDocument();
+    expect(screen.queryByText('花子')).not.toBeInTheDocument();
   });
 
   it('一覧の行に「編集」「削除」「統合」ボタンは出ない（行が 1 つのボタン）', async () => {
@@ -535,7 +543,7 @@ describe('MasterCreatorsPage（編集ダイアログの「⋯」と削除）', (
 describe('MasterCreatorsPage（絞り込み）', () => {
   it('別名で絞り込むとその行が残る', async () => {
     await renderPage();
-    await userEvent.type(screen.getByPlaceholderText('キーワードで絞り込み'), 'はなこ');
+    await userEvent.type(screen.getByPlaceholderText('キーワード・ID で絞り込み'), 'はなこ');
     expect(screen.getByText('花子')).toBeInTheDocument();
     expect(screen.queryByText('太郎')).not.toBeInTheDocument();
   });
@@ -551,11 +559,11 @@ describe('MasterCreatorsPage（ドロワーの絞り込み）', () => {
 
     expect(screen.getByText('花子')).toBeInTheDocument();
     expect(screen.queryByText('太郎')).not.toBeInTheDocument();
-    expect(screen.getByText('役割: イラスト')).toBeInTheDocument();
 
     // ヘッダー下のチップはドロワーの外側にあり、開いている間の外側クリックは
     // capture で握り潰される仕様（MasterFilterButton）。先にドロワーを閉じる
     await user.keyboard('{Escape}');
+    expect(screen.getByText('役割: イラスト')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '「役割: イラスト」を外す' }));
     expect(screen.getByText('太郎')).toBeInTheDocument();
   });
@@ -588,7 +596,7 @@ describe('MasterCreatorsPage（ドロワーの絞り込み）', () => {
     await renderPage();
 
     // 「は」は花子の別名「はなこ」にだけ一致する
-    await user.type(screen.getByPlaceholderText('キーワードで絞り込み'), 'は');
+    await user.type(screen.getByPlaceholderText('キーワード・ID で絞り込み'), 'は');
     await user.click(screen.getByRole('button', { name: '絞り込み' }));
     await user.click(screen.getByRole('button', { name: 'イラスト' }));
 
@@ -596,17 +604,21 @@ describe('MasterCreatorsPage（ドロワーの絞り込み）', () => {
     expect(screen.getByText('1 / 2件')).toBeInTheDocument();
   });
 
-  it('ドロワーを開いている間だけルートに余白のクラスが付く', async () => {
+  it('ドロワーを開いている間だけ一覧を左へ寄せる（一覧の列のクラスは変わらない）', async () => {
     const user = userEvent.setup();
     const container = await renderPage();
     const root = container.firstElementChild as HTMLElement;
-    expect(root.className).not.toContain('lg:pr-118');
+    const content = root.firstElementChild as HTMLElement;
+    const contentClass = content.className;
+    expect(contentClass).toContain('shrink-0');
+    expect(root.className).not.toContain('lg:after:basis-110');
 
     await user.click(screen.getByRole('button', { name: '絞り込み' }));
-    expect(root.className).toContain('lg:pr-118');
+    expect(root.className).toContain('lg:after:basis-110');
+    expect(content.className).toBe(contentClass);
 
     await user.keyboard('{Escape}');
-    expect(root.className).not.toContain('lg:pr-118');
+    expect(root.className).not.toContain('lg:after:basis-110');
   });
 });
 

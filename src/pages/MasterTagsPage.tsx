@@ -1,29 +1,33 @@
 import { Merge, Tag } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { ItemTitle, ItemDescription } from '@/components/ui/item';
 import { MasterTableLayout } from '@/components/master/MasterTableLayout';
-import { MasterItemList } from '@/components/master/MasterItemList';
-import { AdultTag } from '@/components/common/AdultTag';
-import { MasterItem } from '@/components/master/MasterItem';
-import { MasterRowIcon } from '@/components/master/MasterRowIcon';
-import { TagImage } from '@/components/tags/TagImage';
+import { MasterVirtualItemList } from '@/components/master/MasterVirtualItemList';
+import { TagMasterRow } from '@/components/master/TagMasterRow';
 import { MasterSortSelect } from '@/components/master/MasterSortSelect';
-import { TagFilterModal } from '@/components/master/TagFilterModal';
 import { TagFormDialog } from '@/components/master/TagFormDialog';
 import { DeleteConfirmDialog } from '@/components/master/DeleteConfirmDialog';
 import { TagRemapDialog } from '@/components/master/TagRemapDialog';
 import { MasterCsvButton } from '@/components/master/csv/MasterCsvButton';
+import { MasterFilterButton } from '@/components/master/filter/MasterFilterButton';
+import { MasterFilterChips } from '@/components/master/filter/MasterFilterChips';
+import {
+  MASTER_FILTER_CONTENT,
+  masterFilterFrame
+} from '@/components/master/filter/masterFilterFrame';
 import { useMasterEditDelete } from '@/hooks/useMasterEditDelete';
 import { useTagsState } from './MasterTagsPage/useTagsState';
 import { useTagSubmitHandlers } from './MasterTagsPage/useTagSubmitHandlers';
 import type { TagDetail } from '@/services/api';
 import { FLUSH_PX_MASTER } from '@/utils/safeArea';
+import { MASTER_SEARCH_PLACEHOLDER } from '@/utils/masterListFilter';
 import { consumeModalHistoryEntry } from '@/utils/modalHistoryStack';
+import { cn } from '@/lib/utils';
+import { countSortChoices, textSortChoices } from '@/utils/masterSort';
 
 const SORT_OPTIONS = [
-  { key: 'name', label: '名前順' },
+  ...textSortChoices('name', '名前'),
   // 行の件数と同じ一覧基準（ゴミ箱・バリアントを除く）で並べる
-  { key: 'contentCount', label: '使用件数順' }
+  ...countSortChoices('contentCount', '件数')
 ];
 
 export function MasterTagsPage() {
@@ -46,18 +50,15 @@ export function MasterTagsPage() {
     setRemapTagTarget,
     previewTagRemap,
     applyTagRemap,
-    filteredTags,
+    filterDefs,
+    filter,
+    count,
+    csvSelection,
     sorted,
     sortKey,
     sortDir,
-    toggleSort,
-    getCategoryName,
-    selectedCategory,
-    setSelectedCategory,
-    adultFilter,
-    setAdultFilter,
-    clearFilters,
-    activeFilterLabel
+    setSort,
+    getCategoryName
   } = useTagsState();
   // タグは使用中でも削除できる（紐付けが外れるだけ）ので、削除できない理由（deleteReason）は無い。
   // 代わりに削除確認で、紐付けが解除される件数を伝える
@@ -96,71 +97,67 @@ export function MasterTagsPage() {
   });
 
   return (
-    <div className={`h-full pt-5 ${FLUSH_PX_MASTER}`}>
-      <div className='mx-auto flex h-full max-w-5xl flex-col'>
+    <div className={cn('h-full pt-5', FLUSH_PX_MASTER, masterFilterFrame(isFilterOpen))}>
+      <div className={MASTER_FILTER_CONTENT}>
         <div className='flex-1 min-h-0'>
           <MasterTableLayout
             title='タグ情報'
-            actions={<MasterCsvButton kind='tags' onImported={refreshAfterImport} />}
+            count={count}
+            actions={
+              <MasterCsvButton
+                kind='tags'
+                onImported={refreshAfterImport}
+                selection={csvSelection}
+              />
+            }
             searchValue={tagSearch}
             onSearchChange={setTagSearch}
+            searchPlaceholder={MASTER_SEARCH_PLACEHOLDER}
             onAdd={() => setIsAddTagOpen(true)}
-            onFilter={() => setIsFilterOpen(true)}
-            activeFilterLabel={activeFilterLabel}
-            onFilterClear={clearFilters}
             sortControl={
               <MasterSortSelect
                 options={SORT_OPTIONS}
                 sortKey={sortKey as string | null}
                 sortDir={sortDir}
-                onToggle={toggleSort}
+                onChange={setSort}
+              />
+            }
+            filterControl={
+              <MasterFilterButton
+                defs={filterDefs}
+                count={count}
+                values={filter.values}
+                setValue={filter.setValue}
+                toggleMulti={filter.toggleMulti}
+                clearAll={filter.clearAll}
+                activeCount={filter.activeCount}
+                open={isFilterOpen}
+                onOpenChange={setIsFilterOpen}
               />
             }
           >
-            <MasterItemList
+            <MasterFilterChips
+              chips={filter.chips}
+              onClear={filter.clear}
+              onClearAll={filter.clearAll}
+            />
+            <MasterVirtualItemList
+              items={sorted as unknown as TagDetail[]}
+              keyOf={(t) => t.id}
               isLoading={isLoading}
-              isEmpty={filteredTags.length === 0}
               search={tagSearch}
-            >
-              {(sorted as unknown as TagDetail[]).map((t) => (
-                <MasterItem
-                  key={t.id}
+              hasActiveFilters={filter.activeCount > 0}
+              renderItem={(t) => (
+                <TagMasterRow
+                  tag={t}
+                  categoryName={getCategoryName(t.categoryId)}
                   onOpen={() => openEdit(t)}
-                  leading={
-                    <MasterRowIcon>
-                      <TagImage
-                        tagId={t.id}
-                        iconPath={t.iconPath}
-                        className='size-full rounded-none'
-                      />
-                    </MasterRowIcon>
-                  }
-                >
-                  <ItemTitle className='max-w-full'>
-                    <span className='min-w-0 truncate'>{t.name}</span>
-                    {t.adult && <AdultTag />}
-                  </ItemTitle>
-                  <ItemDescription>
-                    {getCategoryName(t.categoryId)}
-                    {'　'}
-                    {t.contentCount ?? 0}件
-                  </ItemDescription>
-                </MasterItem>
-              ))}
-            </MasterItemList>
+                />
+              )}
+            />
           </MasterTableLayout>
         </div>
       </div>
-
-      <TagFilterModal
-        open={isFilterOpen}
-        onOpenChange={setIsFilterOpen}
-        categories={categories}
-        selectedCategory={selectedCategory}
-        onSelect={setSelectedCategory}
-        adultFilter={adultFilter}
-        onAdultChange={setAdultFilter}
-      />
 
       <TagFormDialog
         open={isAddTagOpen}

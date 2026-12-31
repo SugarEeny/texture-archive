@@ -48,17 +48,14 @@ describe('NewTagDialog', () => {
 
   it('開き直したとき、前回選んだ親タグが残っていない', () => {
     const { rerender } = renderDialog();
-    fireEvent.change(screen.getByPlaceholderText('タグ名で検索...'), {
-      target: { value: 'ジャン' }
-    });
-    fireEvent.click(screen.getByRole('button', { name: '＋ ジャンル' }));
-    expect(screen.getByText('ジャンル')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '+ ジャンル' }));
+    expect(screen.getByLabelText('ジャンル を削除')).toBeInTheDocument();
 
     rerender({ open: false, initialName: '' });
     rerender({ open: true, initialName: 'SF' });
 
-    expect(screen.queryByText('ジャンル')).not.toBeInTheDocument();
-    expect(screen.getByPlaceholderText('タグ名で検索...')).toHaveValue('');
+    expect(screen.queryByLabelText('ジャンル を削除')).not.toBeInTheDocument();
+    expect(screen.getByText('親タグなし')).toBeInTheDocument();
   });
 
   it('作成に失敗するとダイアログ内にエラーを出し、ボタンを戻す', async () => {
@@ -69,14 +66,21 @@ describe('NewTagDialog', () => {
     expect(screen.getByRole('button', { name: '作成して追加' })).toBeEnabled();
   });
 
+  it('選択済みの親タグを押すと外れ、親なしで作成される', async () => {
+    const onConfirm = vi.fn().mockResolvedValue(undefined);
+    renderDialog({ onConfirm });
+    fireEvent.click(screen.getByRole('button', { name: '+ ジャンル' }));
+    fireEvent.click(screen.getByLabelText('ジャンル を削除'));
+    fireEvent.click(screen.getByRole('button', { name: '作成して追加' }));
+
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith('百合', null, []));
+  });
+
   it('入力したタグ名・カテゴリ・親タグで onConfirm を呼ぶ', async () => {
     const onConfirm = vi.fn().mockResolvedValue(undefined);
     renderDialog({ onConfirm });
     fireEvent.change(screen.getByDisplayValue('百合'), { target: { value: ' 百合2 ' } });
-    fireEvent.change(screen.getByPlaceholderText('タグ名で検索...'), {
-      target: { value: 'ジャン' }
-    });
-    fireEvent.click(screen.getByRole('button', { name: '＋ ジャンル' }));
+    fireEvent.click(screen.getByRole('button', { name: '+ ジャンル' }));
     fireEvent.click(screen.getByRole('button', { name: '作成して追加' }));
 
     await waitFor(() => expect(onConfirm).toHaveBeenCalledWith('百合2', null, [1]));

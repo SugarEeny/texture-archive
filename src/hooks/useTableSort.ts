@@ -1,18 +1,13 @@
 import { useState, useMemo } from 'react';
-
-type SortDir = 'asc' | 'desc';
+import type { SortDir } from '@/utils/masterSort';
 
 export function useTableSort<T extends Record<string, unknown>>(data: T[]) {
   const [sortKey, setSortKey] = useState<keyof T | null>(null);
   const [sortDir, setSortDir] = useState<SortDir>('asc');
 
-  function toggleSort(key: keyof T) {
-    if (sortKey === key) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortKey(key);
-      setSortDir('asc');
-    }
+  function setSort(key: keyof T, dir: SortDir) {
+    setSortKey(key);
+    setSortDir(dir);
   }
 
   const sorted = useMemo(() => {
@@ -20,7 +15,7 @@ export function useTableSort<T extends Record<string, unknown>>(data: T[]) {
     return [...data].sort((a, b) => {
       const va = a[sortKey];
       const vb = b[sortKey];
-      // null は末尾
+      // null は向きに関わらず末尾
       if (va == null && vb == null) return 0;
       if (va == null) return 1;
       if (vb == null) return -1;
@@ -29,5 +24,5 @@ export function useTableSort<T extends Record<string, unknown>>(data: T[]) {
     });
   }, [data, sortKey, sortDir]);
 
-  return { sorted, sortKey, sortDir, toggleSort };
+  return { sorted, sortKey, sortDir, setSort };
 }

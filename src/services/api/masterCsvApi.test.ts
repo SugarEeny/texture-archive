@@ -43,6 +43,21 @@ describe('downloadMasterCsv', () => {
     expect(result.filename).toBe('ta-tags-20260901-120000.csv');
   });
 
+  it('ID を渡すと、その行だけの書き出しを本文つきで頼む', async () => {
+    mockApiFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      blob: async () => new Blob(['x']),
+      headers: { get: () => 'attachment; filename="ta-tags-20261231-120000.csv"' }
+    } as unknown as Response);
+    const result = await masterCsvApi.downloadMasterCsv('tags', 'plain', [3, 5]);
+    const { url, init } = lastCall();
+    expect(url).toMatch(/\/master-csv\/tags\/export$/);
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(String(init?.body))).toEqual({ ids: [3, 5], profile: 'plain' });
+    expect(result.filename).toBe('ta-tags-20261231-120000.csv');
+  });
+
   it('ヘッダーが無ければ種目名で代替する', async () => {
     mockApiFetch.mockResolvedValue({
       ok: true,

@@ -1,3 +1,4 @@
+import { useRevealOnChange } from '@/hooks/useRevealOnChange';
 import { formatSize } from '@/utils/fileUtils';
 import type { DuplicateFileSourcePreview, DuplicateMergePreview } from '@/types/duplicates';
 
@@ -8,9 +9,11 @@ interface Props {
 
 /** 下見の件数。**実行ボタンが有効になる根拠**なので、0 件の項目も省かず出す */
 export function DuplicatePreviewSummary({ linkPreview, mergePreview }: Props) {
+  const ref = useRevealOnChange<HTMLDivElement>(linkPreview ?? mergePreview);
   if (linkPreview !== null && linkPreview.ok) {
     return (
       <div
+        ref={ref}
         data-testid='duplicate-preview-summary'
         className='space-y-1 rounded-lg border border-border bg-muted p-3 text-sm'
       >
@@ -30,6 +33,7 @@ export function DuplicatePreviewSummary({ linkPreview, mergePreview }: Props) {
   const c = mergePreview.counts;
   return (
     <div
+      ref={ref}
       data-testid='duplicate-preview-summary'
       className='space-y-1 rounded-lg border border-border bg-muted p-3 text-sm'
     >

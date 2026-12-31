@@ -1,4 +1,7 @@
+import { looseNameBase, nameWithoutAnnouncement } from '../../creatorNameBase';
 import type { PrismaClient } from '../../prismaClient';
+import { accountKey } from '../accounts/judgeAccounts';
+import { loadCreatorHints, type CreatorHint } from '../accounts/loadCreatorHints';
 import type {
   CreatorCandidateDto,
   PayeeCreatorDto,
@@ -11,14 +14,16 @@ import type {
  * 決まり方は 2 段:
  * 1. **覚えた対応表**（`CollectedPayeeCreator`、`(platformId, payeeExternalId)` が鍵）— 人が選んだ結果。
  *    表示名が変わっても追える。クリエイターを消すと道連れで消えるので、ここで引けた id は必ず実在する
- * 2. 無ければ**名前の候補**（本名 → 別名の NFC 完全一致。`lookupCreatorIds` と同じ規則）。
- *    **ちょうど 1 件のときだけ** `creator`（match=name）にする。2 件以上は人物を推測せず
- *    `creator: null` で、候補だけ返して人に選ばせる
+ * 2. 無ければ**名前の候補**（本名 → 別名の NFC 完全一致。無ければ末尾の告知を除いて同じ人。
+ *    `lookupCreatorIdsByStableName` と同じ規則）。**ちょうど 1 件のときだけ** `creator`（match=name）に
+ *    する。2 件以上は人物を推測せず `creator: null` で、候補だけ返して人に選ばせる
  *
- * `candidates` は覚えた対応があっても返す（名前での一致。本名一致が先、各群は id 昇順）。
- * 共有の `lookupCreatorIds` は変えず（それをモックしている他のテストに波及させない）、ここで引く。
+ * 名前以外の手がかり（プロフィールのアカウント・同じリンク）は候補の先頭に理由付きで足すだけで、
+ * それだけでは決めない。**名前の一致と違う人を指していたら、名前の一致でも決めない**。
  *
- * **支払先が何件でも、覚えた対応・本名・別名をそれぞれ 1 回ずつ（`IN` は区切る）で引き、メモリで突き合わせる**
+ * `candidates` は覚えた対応があっても返す（手がかり → 本名 → 別名 → 似た名前。各群は id 昇順）。
+ *
+ * **支払先が何件でも、問い合わせの回数は増えない**（`IN` で引いてメモリで突き合わせる。似た名前を探すときだけ全員の名前を 1 回読む）
  * （支払先の一覧が支払先ごとに引くと、公開して支払先が増えたとき問い合わせが支払先の数の 3 倍になる）。
  */
 export interface PayeeCreatorMatch {
@@ -45,7 +50,7 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
 
 /** 返す Map の鍵。`payeeKey(platformId, payeeExternalId)` で引く */
 export function payeeKey(platformId: number, payeeExternalId: string): string {
-  return `${platformId}\u0000${payeeExternalId}`;
+  return accountKey({ platformId, externalId: payeeExternalId });
 }
 
 export async function resolvePayeeCreator(
@@ -66,21 +71,50 @@ export async function resolvePayeeCreators(
   const out = new Map<string, PayeeCreatorMatch>();
   if (payees.length === 0) return out;
   const names = [...new Set(payees.map((p) => p.payeeName.normalize('NFC')))];
-  const [remembered, candidatesByName] = await Promise.all([
-    findRemembered(db, payees),
-    findCreatorCandidates(db, names)
+  const remembered = await findRemembered(db, payees);
+  const keyOf = (p: PayeeRef) => payeeKey(p.platformId, p.payeeExternalId);
+  const open = payees.filter((p) => !remembered.has(keyOf(p)));
+  const [candidatesByName, hints] = await Promise.all([
+    findCreatorCandidates(db, names),
+    loadCreatorHints(
+      db,
+      open.map((p) => ({ platformId: p.platformId, externalId: p.payeeExternalId }))
+    )
   ]);
+  const hinted = await loadHintedCreators(db, hints);
   for (const p of payees) {
-    const key = payeeKey(p.platformId, p.payeeExternalId);
-    const candidates = candidatesByName.get(p.payeeName.normalize('NFC')) ?? [];
+    const key = keyOf(p);
+    const byName = candidatesByName.get(p.payeeName.normalize('NFC')) ?? [];
+    const byHint = (hints.get(key) ?? []).flatMap(({ creatorId, via }) => {
+      const creator = hinted.get(creatorId);
+      return creator ? [{ ...creator, via }] : [];
+    });
+    const candidates = [...byHint, ...byName.filter((c) => !byHint.some((h) => h.id === c.id))];
     const rem = remembered.get(key);
+    const sameName = byName.filter((c) => c.via !== 'at');
+    const only = sameName.length === 1 ? sameName[0] : undefined;
     if (rem) out.set(key, { creator: rem, match: 'remembered', candidates });
-    else if (candidates.length === 1) {
-      const [only] = candidates;
+    else if (only && byHint.every((h) => h.id === only.id)) {
       out.set(key, { creator: { id: only.id, name: only.name }, match: 'name', candidates });
     } else out.set(key, { creator: null, match: null, candidates });
   }
   return out;
+}
+
+const CREATOR_SELECT = { id: true, name: true, distinguishingText: true } as const;
+type CreatorRow = Omit<CreatorCandidateDto, 'via'>;
+
+async function loadHintedCreators(
+  db: PrismaClient,
+  hints: ReadonlyMap<string, readonly CreatorHint[]>
+): Promise<Map<number, CreatorRow>> {
+  const ids = [...new Set([...hints.values()].flat().map((h) => h.creatorId))];
+  const rows = await Promise.all(
+    chunk(ids, IN_CHUNK).map((part) =>
+      db.creator.findMany({ where: { id: { in: part } }, select: CREATOR_SELECT })
+    )
+  );
+  return new Map(rows.flat().map((row) => [row.id, row]));
 }
 
 /**
@@ -125,7 +159,7 @@ async function findCreatorCandidates(
   db: PrismaClient,
   names: readonly string[]
 ): Promise<Map<string, CreatorCandidateDto[]>> {
-  const select = { id: true, name: true, distinguishingText: true } as const;
+  const select = CREATOR_SELECT;
   const parts = chunk(names, IN_CHUNK);
   const [byName, byAlias] = await Promise.all([
     Promise.all(
@@ -160,5 +194,49 @@ async function findCreatorCandidates(
   for (const a of [...byAlias].sort((x, y) => x.creator.id - y.creator.id)) {
     push(a.name, { ...a.creator, via: 'alias' });
   }
+  const missing = names.filter((name) => !out.has(name));
+  if (missing.length > 0) {
+    const similar = await loadSimilarNames(db);
+    for (const name of missing) for (const c of similar(name)) push(name, c);
+  }
   return out;
+}
+
+/** 「@」より前が短い・ありふれた名前だと大勢当たるので、候補に出す数を抑える */
+const MAX_AT_CANDIDATES = 5;
+
+/**
+ * 同じ名前の人がいないときに、末尾の告知を除いて同じ人、それも無ければ「@」より前が同じ人を引く関数を作る。
+ * マスタの側にも告知が付いているので索引では引けない。全員の名前を 1 度だけ読んで突き合わせる。
+ */
+async function loadSimilarNames(
+  db: PrismaClient
+): Promise<(name: string) => CreatorCandidateDto[]> {
+  const [creators, aliases] = await Promise.all([
+    db.creator.findMany({ select: CREATOR_SELECT, orderBy: { id: 'asc' } }),
+    db.creatorAlias.findMany({
+      select: { name: true, creator: { select: CREATOR_SELECT } },
+      orderBy: { creatorId: 'asc' }
+    })
+  ]);
+  const rows = [...creators.map((creator) => ({ name: creator.name, creator })), ...aliases];
+  const groupBy = (baseOf: (name: string) => string) => {
+    const groups = new Map<string, Map<number, CreatorRow>>();
+    for (const { name, creator } of rows) {
+      const base = baseOf(name);
+      const group = groups.get(base) ?? new Map<number, CreatorRow>();
+      group.set(creator.id, creator);
+      groups.set(base, group);
+    }
+    return (name: string) => [...(groups.get(baseOf(name))?.values() ?? [])];
+  };
+  const byAnnouncement = groupBy(nameWithoutAnnouncement);
+  const byAt = groupBy(looseNameBase);
+  return (name) => {
+    const same = byAnnouncement(name);
+    if (same.length > 0) return same.map((c) => ({ ...c, via: 'announcement' }));
+    return byAt(name)
+      .slice(0, MAX_AT_CANDIDATES)
+      .map((c) => ({ ...c, via: 'at' }));
+  };
 }

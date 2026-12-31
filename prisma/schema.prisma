@@ -40,6 +40,7 @@ model User {
   contentBookmarks ContentBookmark[]
   viewSessions     ViewSession[]
   uploadTasks      UploadTask[]
+  folderImportRuns FolderImportRun[]
 
   favoriteCreators   UserFavoriteCreator[]
   favoritePublishers UserFavoritePublisher[]
@@ -504,9 +505,12 @@ model ArchiveTypeAssignment {
 }
 
 model TagCategory {
-  id   Int    @id @default(autoincrement())
-  name String @unique
-  tags Tag[]
+  id        Int     @id @default(autoincrement())
+  name      String  @unique
+  // 衣装など、括弧の中に来たら分ける分類か。true なら、未登録の `キャラA(制服)` を、登録済みの
+  // `キャラA` とこの分類の `制服` の両方として扱う（server/helpers/autoSplitTags.ts）
+  autoSplit Boolean @default(false) @map("auto_split")
+  tags      Tag[]
 
   @@map("tag_categories")
 }
@@ -622,6 +626,9 @@ model Creator {
   payeeLinks                CollectedPayeeCreator[]
   // 拡張から届いたプロフィールのうち、このクリエイターへ反映したもの（§20）
   collectedProfiles         CollectedCreatorProfile[]
+  // 「別の人」と人が決めた組（id の小さい側・大きい側）
+  separatePairsAsLow        SeparateCreatorPair[]      @relation("separatePairLow")
+  separatePairsAsHigh       SeparateCreatorPair[]      @relation("separatePairHigh")
 
   @@unique([name, distinguishingText])
   @@map("creators")
@@ -793,6 +800,7 @@ model Content {
   contentBookmarks          ContentBookmark[]
   viewSessions              ViewSession[]
   uploadTasks               UploadTask[]
+  folderImportItems         FolderImportItem[]
   priceRecords              PriceRecord[]
   imageMetas                ImageMeta[]
   contentAnnotations        ContentAnnotation[]
@@ -975,6 +983,16 @@ model CollectedPayment {
   @@map("collected_payments")
 }
 
+/// 未登録のタグのうち、人が「今後は出さない」にした名前（宣伝用・サイト固有など）。
+/// 取り込みのタグの一覧から外すだけで、採録の中身も作品のタグも変えない
+model CollectedHiddenTag {
+  /// 届いた表記のまま（NFC）
+  name      String   @id
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("collected_hidden_tags")
+}
+
 /// 決済の支払先（サイト上の ID）→ Creator の、人が取り込みで選んだ対応（§16-6）。
 /// 表示名が変わっても ID で追える。CreatorRoleAlias / SiteTermAlias と同じ「選んだ対応を溜める」形
 model CollectedPayeeCreator {
@@ -1073,6 +1091,9 @@ model CollectedCreatorProfile {
   reflectedIconHash  String?  @map("reflected_icon_hash")
   reflectedCoverHash String?  @map("reflected_cover_hash")
 
+  /// 拡張が送った「同じ人の、別のサイトのアカウント」
+  accounts CollectedCreatorAccount[]
+
   lastSeenAt DateTime @map("last_seen_at")
   receivedAt DateTime @default(now()) @map("received_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
@@ -1080,6 +1101,39 @@ model CollectedCreatorProfile {
   @@unique([platformId, creatorExternalId])
   @@index([reflectedCreatorId])
   @@map("collected_creator_profiles")
+}
+
+/// プロフィールに書かれていた、同じ人の別のサイトのアカウント（docs/inbox-extension.md §20）。
+/// ここに溜めるのは届いた材料だけ。同じ人とみなすかは `server/helpers/inbox/accounts/` が決める
+model CollectedCreatorAccount {
+  id Int @id @default(autoincrement())
+
+  profileId Int                     @map("profile_id")
+  profile   CollectedCreatorProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  /// 届いたサイト名のまま。まだマスタに無いサイトもあるので、結ぶときに名前から引く
+  platformName String @map("platform_name")
+  externalId   String @map("external_id")
+  /// site = サイト自身が示す同一 / link = プロフィールの外部リンク
+  basis        String
+
+  @@unique([profileId, platformName, externalId])
+  @@map("collected_creator_accounts")
+}
+
+/// 「同じ人かもしれない組」のうち、人が「別の人」と決めた 2 人。次から案内に出さない。
+/// 向きの違う同じ組が 2 行にならないよう、必ず id の小さい方を low に入れる
+model SeparateCreatorPair {
+  lowId  Int     @map("low_id")
+  low    Creator @relation("separatePairLow", fields: [lowId], references: [id], onDelete: Cascade)
+  highId Int     @map("high_id")
+  high   Creator @relation("separatePairHigh", fields: [highId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([lowId, highId])
+  @@index([highId])
+  @@map("separate_creator_pairs")
 }
 
 /// 採録のサイト上のパブリッシャー（サークル）ID → Publisher の、人が取り込みで選んだ対応（§21）。
@@ -1953,4 +2007,150 @@ model CollectedFileSet {
   @@unique([collectedId, kind, state])
   @@index([importedContentId])
   @@map("collected_file_sets")
+}
+
+/// NAS のフォルダからの取り込み（`/import` 以下）で走査したフォルダ 1 つと、その設定。
+/// 同じフォルダを走査し直すと設定を上書きし、件は (scanId, sourcePath, unitKey) で引き継ぐ。
+///
+/// マスタ（作品形式・プラットフォーム・レーティング）へは **FK を張らない**。設定の控えなので、
+/// マスタを消しても走査の結果まで道連れにせず、使うときに無ければ選び直してもらう。
+model FolderImportScan {
+  id Int @id @default(autoincrement())
+
+  /// 移行元（IMPORT_DIR）からの相対パス。`/` 区切り。移行元そのものは ''
+  rootPath String @unique @map("root_path")
+
+  contentTypeId    String  @map("content_type_id")
+  /// 'purchase' | 'subscription' | 'social_media'
+  route            String
+  /// ID の照合に使うプラットフォーム。null なら題名だけで照合する
+  platformId       Int?    @map("platform_id")
+  /// 1 作品とみなす単位: 'folder' | 'id'（画面の「ファイルごと」）| 'file'（前の版の走査にだけ残る）
+  unit             String
+  /// 採録からレーティングが決まらない作品に入れる値。null なら未設定のまま
+  fallbackRatingId String? @map("fallback_rating_id")
+  /// 同じ中身のファイルの見分け方: 'quick'（大きさと、先頭・末尾だけ）| 'full'（中身を全部）
+  compareMode      String  @default("quick") @map("compare_mode")
+
+  /// 'scanning' | 'matching' | 'ready' | 'failed'
+  status       String
+  errorMessage String? @map("error_message")
+
+  fileCount        Int    @default(0) @map("file_count")
+  /// 数 TB になるので BigInt（読み出したら Number() へ落とす）
+  totalBytes       BigInt @default(0) @map("total_bytes")
+  /// 隠しファイルなど、数えなかったものの数
+  ignoredFileCount Int    @default(0) @map("ignored_file_count")
+  /// フォルダ単位で、走査したフォルダの直下にあって対象にしなかったファイルの数
+  looseFileCount   Int    @default(0) @map("loose_file_count")
+
+  scannedAt DateTime? @map("scanned_at")
+  matchedAt DateTime? @map("matched_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  items FolderImportItem[]
+
+  @@map("folder_import_scans")
+}
+
+/// 走査で見つけた 1 作品ぶんの候補。ファイルの一覧は持たない（数十万行になり、DB の控えにも乗る）。
+/// 取り込む直前に同じ規則で数え直し、`manifestHash` が違えば「走査の後に変わった」として止める。
+model FolderImportItem {
+  id Int @id @default(autoincrement())
+
+  scanId Int              @map("scan_id")
+  scan   FolderImportScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
+
+  /// 移行元（IMPORT_DIR）からの相対パス。単位がファイルならファイル、ほかはフォルダ
+  sourcePath   String @map("source_path")
+  /// 同じフォルダの中で件を分ける鍵（ID、または ID の読めないファイル名）。ほかの単位では ''
+  unitKey      String @default("") @map("unit_key")
+  /// 一覧の検索用（パス・題名・ID を照合キー化してつないだもの）
+  searchText   String @map("search_text")
+  fileCount    Int    @map("file_count")
+  totalBytes   BigInt @map("total_bytes")
+  manifestHash String @map("manifest_hash")
+
+  parsedTitle String? @map("parsed_title")
+  externalId  String? @map("external_id")
+  /// 照合だけをやり直すための読み取り結果の JSON（題名の候補・曖昧の印など）
+  parsed      String
+
+  /// 'id' | 'title' | 'similar' | 'waiting' | 'none' | 'registered' | 'blocked'
+  matchKind         String  @map("match_kind")
+  /// 人の確認が要る理由、または取り込めない理由
+  reviewReason      String? @map("review_reason")
+  /// 似ている候補の JSON（最大 3 件）
+  candidates        String  @default("[]")
+  /// 照合の相手、または人が選んだ相手。履歴なので FK は張らず、取り込む直前に引き直す
+  targetContentId   Int?    @map("target_content_id")
+  targetCollectedId Int?    @map("target_collected_id")
+
+  /// 同じ作品にまとめた先の、本体の件。本体と、1 件だけの作品は null。
+  /// **決定（decision）を持つのは本体だけ**で、まとめた件は本体に従う
+  leadId       Int?               @map("lead_id")
+  lead         FolderImportItem?  @relation("FolderImportWork", fields: [leadId], references: [id], onDelete: SetNull)
+  members      FolderImportItem[] @relation("FolderImportWork")
+  /// まとめた件の役割。'page'（本体の続きのページ）| 'variant' | 'same'（同じ中身）| 'excluded'（人が外した）
+  role         String?
+  /// バリアントの名前
+  variantLabel String?            @map("variant_label")
+
+  /// 'none'（対象外）| 'target'（相手へ取り込む）| 'new'（新規作品として登録）| 'skip'（飛ばす）
+  decision      String  @default("none")
+  /// 人が決めたか。照合をやり直しても、人の決定は変えない
+  decidedByUser Boolean @default(false) @map("decided_by_user")
+  /// 新規登録のときの題名（null なら parsedTitle）
+  newTitle      String? @map("new_title")
+  /// 新規登録のときの持ち主の JSON
+  newOwner      String? @map("new_owner")
+
+  runId Int?             @map("run_id")
+  run   FolderImportRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+
+  /// 'idle' | 'queued' | 'running' | 'done' | 'failed'
+  state            String    @default("idle")
+  /// 作った（ファイルを付けた）作品。作品を消しても取り込みの記録は残す
+  contentId        Int?      @map("content_id")
+  content          Content?  @relation(fields: [contentId], references: [id], onDelete: SetNull)
+  /// 仮に入れた値の JSON。後から届いた採録は、この値のままの項目だけを置き換える
+  provisional      String?
+  errorMessage     String?   @map("error_message")
+  finishedAt       DateTime? @map("finished_at")
+  /// 元のファイルを、保存先と比べてから消した時刻
+  sourceDeletedAt  DateTime? @map("source_deleted_at")
+  /// 消し始めた元のファイルの一覧の JSON。途中で落ちたとき、残りだけを確かめて続ける。終われば null
+  sourceDeletePlan String?   @map("source_delete_plan")
+  /// 最後に確かめたとき、元のファイルを消さなかった理由
+  sourceKeptReason String?   @map("source_kept_reason")
+
+  @@unique([scanId, sourcePath, unitKey])
+  @@index([scanId, matchKind, sourcePath])
+  @@index([runId, state])
+  @@index([contentId])
+  @@index([leadId])
+  @@map("folder_import_items")
+}
+
+/// まとめて取り込む 1 回分。裏の処理の状態はメモリにしか無いので、再開の根拠をここに残す
+model FolderImportRun {
+  id Int @id @default(autoincrement())
+
+  /// 取り込みを確かめた後に、元のファイルを消すか
+  deleteSource Boolean @default(false) @map("delete_source")
+  /// 'running' | 'interrupted'（サーバーの再起動）| 'canceled' | 'stopped'（空き容量など）| 'finished'
+  status       String
+  errorMessage String? @map("error_message")
+  /// 始める前に取った DB の控えのファイル名
+  backupName   String? @map("backup_name")
+
+  startedByUserId String?   @map("started_by_user_id")
+  startedBy       User?     @relation(fields: [startedByUserId], references: [id], onDelete: SetNull)
+  startedAt       DateTime  @default(now()) @map("started_at")
+  finishedAt      DateTime? @map("finished_at")
+
+  items FolderImportItem[]
+
+  @@index([startedByUserId])
+  @@map("folder_import_runs")
 }

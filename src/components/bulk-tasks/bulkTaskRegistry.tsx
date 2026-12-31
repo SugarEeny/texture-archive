@@ -32,7 +32,7 @@ export const BULK_TASKS: BulkTaskDef[] = [
   },
   {
     id: 'diff-groups',
-    label: '差分グループの走査',
+    label: '差分グループのスキャン',
     icon: Layers,
     description:
       '本体とバリアントの家族ごとに、同じ絵の差分ページを見つけてグループにします。作品単位の再計算はビューアーのギャラリー「差分」タブからできます。',

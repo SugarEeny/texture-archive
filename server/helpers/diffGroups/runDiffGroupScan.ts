@@ -14,7 +14,7 @@ import type { TaskContext } from '../backgroundTasks/taskTypes';
  */
 
 export const DIFF_GROUP_SCAN_TASK_ID = 'diff-group-scan';
-export const DIFF_GROUP_SCAN_LABEL = '差分グループの走査';
+export const DIFF_GROUP_SCAN_LABEL = '差分グループのスキャン';
 
 /** 家族単位の並列度。控えめに固定する */
 export const DIFF_GROUP_SCAN_CONCURRENCY = 2;
@@ -39,7 +39,7 @@ export async function runDiffGroupScan(
   doOne: DiffGroupScanOne
 ): Promise<string> {
   ctx.setSteps([{ key: 'family', label: '家族', done: 0, total: targets.length }]);
-  if (targets.length === 0) return '走査する家族はありません';
+  if (targets.length === 0) return 'スキャンする家族はありません';
 
   let cursor = 0;
   let done = 0;
@@ -77,5 +77,5 @@ export async function runDiffGroupScan(
 
   const failedPart = failed > 0 ? `、失敗 ${failed}` : '';
   const canceledPart = ctx.isCanceled() ? '、中断' : '';
-  return `${done} 家族を走査（${groupsTotal} 組）${failedPart}${canceledPart}`;
+  return `${done} 家族をスキャン（${groupsTotal} 組）${failedPart}${canceledPart}`;
 }

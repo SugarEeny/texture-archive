@@ -41,7 +41,12 @@ beforeEach(() => {
 
 const mockSettings = (imageCommon: Partial<ViewerImageCommonSettings> = {}) => {
   vi.mocked(api.getViewerSettings).mockResolvedValue(
-    buildSettings({ interpolation: 'auto', interpolationRules: [], fitUpscale: false, ...imageCommon })
+    buildSettings({
+      interpolation: 'auto',
+      interpolationRules: [],
+      fitUpscale: false,
+      ...imageCommon
+    })
   );
 };
 
@@ -69,11 +74,11 @@ describe('useImageInterpolation', () => {
     expect(result.current.ruleTagLabel).toBe('ピクセルアート');
   });
 
-  it('親を持つタグは親名つきで表示する（同名タグを区別するため）', async () => {
+  it('ルールの出どころは、同名のタグがほかに無ければタグ名だけにする', async () => {
     mockSettings({ interpolationRules: [{ ...PIXEL_RULE, tagId: 9 }] });
     const nested: InterpolationTag = { id: 9, name: 'ドット絵', primaryParentTitle: '技法' };
     const { result } = renderHook(() => useImageInterpolation({ contentId: 1, tags: [nested] }));
-    await waitFor(() => expect(result.current.ruleTagLabel).toBe('ドット絵 (技法)'));
+    await waitFor(() => expect(result.current.ruleTagLabel).toBe('ドット絵'));
   });
 
   it('サーバ応答に imageCommon が無くても既定へフォールバックする', async () => {

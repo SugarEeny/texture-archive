@@ -5,6 +5,7 @@ import { applyMerge } from '../helpers/entityMerge/applyMerge';
 import { previewMerge } from '../helpers/entityMerge/previewMerge';
 import type { EntityMergeKind } from '../helpers/entityMerge/types';
 import { prepareMergedImageCleanup } from '../helpers/entityMerge/mergedImageCleanup';
+import { linkAndReflectAccounts } from '../helpers/inbox/accounts/linkAccounts';
 import { parseEntityMergeBody } from './entityMergeDto';
 
 /** URL の複数形セグメント ↔ 内部の種別。4種とも URL が違うだけで処理は同じため配列で回す */
@@ -54,6 +55,8 @@ export function createEntityMergeRouter(db: PrismaClient, dataDir: string) {
         );
         const result = await applyMerge(db, kind, body);
         await cleanupImages();
+        // 2 人に分かれていて対応を付けられなかった別のサイトのアカウントに、残った人の対応を広げる
+        if (kind === 'creator') await linkAndReflectAccounts(db, dataDir);
         res.json(result);
       })
     );

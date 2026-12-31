@@ -141,6 +141,19 @@ describe('resolveLinks', () => {
     expect(link.platform?.id).not.toBe(parent.id);
   });
 
+  it('www. 付きで登録されていても、人ごとのサブドメインを引ける', async () => {
+    const platform = await createPlatform('ストアA', ['www.example.net']);
+    const [link] = await resolveLinks(db, [makeRow('https://creator.example.net/')]);
+    expect(link.platform?.id).toBe(platform.id);
+  });
+
+  it('www. なしの登録は、www. 付きの登録より優先される', async () => {
+    await createPlatform('ストアA', ['www.example.org']);
+    const bare = await createPlatform('ストアB', ['example.org']);
+    const [link] = await resolveLinks(db, [makeRow('https://creator.example.org/')]);
+    expect(link.platform?.id).toBe(bare.id);
+  });
+
   it('どのドメインにも一致しなければ platform は null / resolvedBy も null', async () => {
     await createPlatform('ストアA', ['example.com']);
     const [link] = await resolveLinks(db, [makeRow('https://example.jp/')]);

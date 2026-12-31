@@ -36,7 +36,25 @@ describe('MasterFilterChips', () => {
       />
     );
     await user.click(screen.getByRole('button', { name: '「役割: イラスト」を外す' }));
-    expect(onClear).toHaveBeenCalledWith('roles');
+    expect(onClear).toHaveBeenCalledWith('roles', undefined);
+  });
+
+  it('同じ条件の含む・除外のチップを並べ、除外の × は除外だけを外す', async () => {
+    const onClear = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <MasterFilterChips
+        chips={[
+          { key: 'roles', label: '役割: イラスト' },
+          { key: 'roles', label: '役割 除外: 声優', exclude: true }
+        ]}
+        onClear={onClear}
+        onClearAll={vi.fn()}
+      />
+    );
+    expect(screen.getByText('役割: イラスト')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '「役割 除外: 声優」を外す' }));
+    expect(onClear).toHaveBeenCalledWith('roles', true);
   });
 
   it('「すべてクリア」をクリックすると onClearAll が呼ばれる', async () => {

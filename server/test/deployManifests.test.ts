@@ -116,6 +116,20 @@ describe('イメージを作る GitHub Actions', () => {
     expect([lock.version, lock.packages[''].version]).toEqual([version, version]);
   });
 
+  it('どのイメージも amd64 と arm64 を作り、両方できてから 1 つのタグにまとめる', () => {
+    const [build, merge] = workflow.split(/^ {2}merge:\n/m);
+    expect(build).toContain('image: [texture-archive, texture-archive-tusd]');
+    expect(build).toContain('arch: [amd64, arm64]');
+    expect(build).toContain('platforms: linux/${{ matrix.arch }}');
+    // arm64 は同じ種類の機械で作る（エミュレーションだと何倍も遅い）
+    expect(build).toMatch(/- arch: arm64\n\s+runner: ubuntu-\S+-arm\n/);
+    // 片方だけのイメージに :latest が付かないよう、ビルドの側ではタグを付けない
+    expect(build).toContain('push-by-digest=true');
+    expect(build).not.toContain('outputs.tags');
+    expect(merge).toContain('needs: build');
+    expect(merge).toContain('image: [texture-archive, texture-archive-tusd]');
+  });
+
   it('ブランチへの push では作らない（開発中のものが公開のイメージにならないように）', () => {
     const triggers = workflow.split(/^on:\n/m)[1].split(/^\S/m)[0];
     expect(triggers).not.toContain('branches');

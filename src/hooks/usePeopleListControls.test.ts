@@ -82,7 +82,7 @@ describe('usePeopleListControls', () => {
     const { result } = setup();
     await waitFor(() => expect(result.current.rows[0].isFavorite).toBe(true));
 
-    act(() => result.current.toggleSort('favoriteOrder'));
+    act(() => result.current.setSort('favoriteOrder', 'asc'));
 
     // 2 が後から登録されたので先頭。3 は未登録なので末尾
     expect(result.current.rows.map((r) => r.id)).toEqual([2, 1, 3]);
@@ -100,7 +100,7 @@ describe('usePeopleListControls', () => {
     expect(result.current.storageKey).toBeUndefined();
 
     act(() => result.current.setFavoriteOnly(false));
-    act(() => result.current.toggleSort('name'));
+    act(() => result.current.setSort('name', 'asc'));
     expect(result.current.storageKey).toBeUndefined();
   });
 

@@ -2,11 +2,13 @@ import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { AppliedFilterChip } from '../../../utils/contentsFilter/appliedFilterChips';
 
-interface Props {
-  chips: readonly AppliedFilterChip[];
+type ChipView = Pick<AppliedFilterChip, 'key' | 'label' | 'tone' | 'removeLabel'>;
+
+interface Props<T extends ChipView> {
+  chips: readonly T[];
   /** 見出しの「N 項目」。絞り込みの種類の数（タブの件数と同じ）を呼び出し側から渡す */
   count: number;
-  onRemove: (chip: AppliedFilterChip) => void;
+  onRemove: (chip: T) => void;
 }
 
 const TONE_CLASS: Record<AppliedFilterChip['tone'], string> = {
@@ -26,13 +28,7 @@ const REMOVE_HOVER_CLASS: Record<AppliedFilterChip['tone'], string> = {
 const SP_ROW =
   'max-sm:max-h-none max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:no-scrollbar max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]';
 
-function Chip({
-  chip,
-  onRemove
-}: {
-  chip: AppliedFilterChip;
-  onRemove: (chip: AppliedFilterChip) => void;
-}) {
+function Chip<T extends ChipView>({ chip, onRemove }: { chip: T; onRemove: (chip: T) => void }) {
   return (
     <span
       data-tone={chip.tone}
@@ -58,10 +54,10 @@ function Chip({
 }
 
 /**
- * フィルタータブの上に固定する「適用中」列。0 件なら何も描かない。
+ * 絞り込みドロワーの上に固定する「適用中」列（作品一覧とマスタ一覧で共用）。0 件なら何も描かない。
  * PC は見出し + 折り返し（約 3 行で列の中だけ縦スクロール）、SP は見出しを隠して 1 行の横スクロール。
  */
-export function AppliedFilterChips({ chips, count, onRemove }: Props) {
+export function AppliedFilterChips<T extends ChipView>({ chips, count, onRemove }: Props<T>) {
   if (chips.length === 0) return null;
   return (
     <div className='shrink-0 border-b border-border px-4 pt-2 pb-3 max-sm:pb-2'>

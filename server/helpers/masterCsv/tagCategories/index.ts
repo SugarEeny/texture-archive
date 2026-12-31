@@ -13,12 +13,15 @@ import { planTagCategories } from './planTagCategories';
 export const TAG_CATEGORY_CSV_COLUMNS: readonly MasterCsvColumn[] = [
   { key: 'id', role: 'key' },
   { key: 'name', role: 'writable' },
+  { key: 'auto_split', role: 'writable' },
   { key: 'tag_count', role: 'readonly' }
 ];
 
 export interface TagCategoryRow {
   id: number;
   name: string;
+  /** 括弧の中に来たら分ける分類か（`autoSplitTags.ts`）。CSV では `true` か空欄 */
+  autoSplit: boolean;
   tagCount: number;
 }
 
@@ -29,10 +32,15 @@ export interface TagCategorySnapshot {
 
 export async function loadTagCategorySnapshot(db: MasterCsvDb): Promise<TagCategorySnapshot> {
   const categories = await db.tagCategory.findMany({
-    select: { id: true, name: true, _count: { select: { tags: true } } },
+    select: { id: true, name: true, autoSplit: true, _count: { select: { tags: true } } },
     orderBy: { id: 'asc' }
   });
-  const rows = categories.map((c) => ({ id: c.id, name: c.name, tagCount: c._count.tags }));
+  const rows = categories.map((c) => ({
+    id: c.id,
+    name: c.name,
+    autoSplit: c.autoSplit,
+    tagCount: c._count.tags
+  }));
   return { rows, byId: new Map(rows.map((r) => [r.id, r])) };
 }
 
@@ -41,6 +49,7 @@ export function categoryToCells(row: TagCategoryRow): CsvCells {
   return {
     id: String(row.id),
     name: row.name.includes('\r') ? row.name.replace(/\r\n?/g, '\n') : row.name,
+    auto_split: row.autoSplit ? 'true' : '',
     tag_count: String(row.tagCount)
   };
 }

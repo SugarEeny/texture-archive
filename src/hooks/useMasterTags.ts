@@ -4,6 +4,7 @@ import {
   TagCategoryWithCount,
   TagDetail,
   type CreateTagInput,
+  type TagCategoryInput,
   type UpdateTagInput
 } from '../services/api';
 import type { TagImageChange } from './useTagImagePick';
@@ -23,8 +24,8 @@ interface UseMasterTagsReturn {
   categories: TagCategoryWithCount[];
   tags: TagDetail[];
   isLoading: boolean;
-  createCategory: (name: string) => Promise<void>;
-  updateCategory: (id: number, name: string) => Promise<void>;
+  createCategory: (data: TagCategoryInput) => Promise<void>;
+  updateCategory: (id: number, data: TagCategoryInput) => Promise<void>;
   deleteCategory: (id: number) => Promise<void>;
   /** data は API の入力型をそのまま通す（`aliases` 未指定 = 空で作成、を素通しするため） */
   createTag: (data: CreateTagInput) => Promise<void>;
@@ -62,16 +63,16 @@ export function useMasterTags(): UseMasterTagsReturn {
   }, [fetchAll]);
 
   const createCategory = useCallback(
-    async (name: string) => {
-      await api.createTagCategory(name);
+    async (data: TagCategoryInput) => {
+      await api.createTagCategory(data);
       await fetchAll();
     },
     [fetchAll]
   );
 
   const updateCategory = useCallback(
-    async (id: number, name: string) => {
-      await api.updateTagCategory(id, name);
+    async (id: number, data: TagCategoryInput) => {
+      await api.updateTagCategory(id, data);
       await fetchAll();
     },
     [fetchAll]

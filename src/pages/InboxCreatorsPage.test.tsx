@@ -21,6 +21,7 @@ import { createMockCreatorInboxItem as mk } from '../test-utils/mockCreatorInbox
 vi.mock('../services/api', () => ({
   api: {
     getInboxCreators: vi.fn(),
+    getSameCreators: vi.fn(async () => ({ groups: [], separated: [] })),
     getInboxCreatorProfile: vi.fn(),
     // 見出しのマスタ側の画像（未設定として返す）
     getCreatorProfile: vi.fn(async (id: number) => ({ id, iconPath: null, coverPath: null })),
@@ -565,5 +566,31 @@ describe('InboxCreatorsPage（PC）', () => {
       fireInbox([null]);
       expect(screen.getByRole('status')).toBeInTheDocument();
     });
+  });
+});
+
+describe('同じ人かもしれない組の帯', () => {
+  it('届いた人が一覧に居なくても、組があれば帯を出す', async () => {
+    mockList.mockResolvedValue({ items: [] });
+    const person = (id: number, name: string) => ({
+      id,
+      name,
+      distinguishingText: null,
+      iconPath: null,
+      usageCount: 0,
+      accounts: []
+    });
+    vi.mocked(api.getSameCreators).mockResolvedValueOnce({
+      groups: [
+        { reasons: [{ basis: 'link' }], creators: [person(1, 'みずたま'), person(2, '水玉')] }
+      ],
+      separated: []
+    });
+    render(
+      <MemoryRouter>
+        <InboxCreatorsPage />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText('同じ人かもしれない組が 1 組')).toBeInTheDocument();
   });
 });

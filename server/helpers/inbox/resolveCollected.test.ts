@@ -179,6 +179,45 @@ describe('resolveCollectedPayload — creators（人物）', () => {
   });
 });
 
+describe('resolveCollectedPayload — 末尾に告知の付いた名前', () => {
+  const primary = async (name: string) =>
+    (await resolveCollectedPayload(db, platformA, payload({ primaryCreator: name })))
+      .primaryCreator;
+
+  it('告知を除いて同じ人が 1 人なら、その人に決める（告知はどちらに付いていてもよい）', async () => {
+    const name = 'みずたま@C104 日曜西B-02b';
+    const { id } = await db.creator.create({ data: { name } });
+    for (const incoming of ['みずたま@C105 土曜東A-01a', 'みずたま']) {
+      expect(await primary(incoming)).toEqual({ name: incoming, creatorId: id, creatorName: name });
+    }
+  });
+
+  it('同じ名前の人がいれば、告知違いの人より先に当てる', async () => {
+    await db.creator.create({ data: { name: 'みずたま' } });
+    const { id } = await db.creator.create({ data: { name: 'みずたま@C105' } });
+    expect(await primary('みずたま@C105')).toEqual({ name: 'みずたま@C105', creatorId: id });
+  });
+
+  it('まだいなければ、告知を除いた名前で作れるように渡す（クレジットも同じ）', async () => {
+    const name = 'みずたま＠お仕事募集中';
+    const res = await resolveCollectedPayload(
+      db,
+      platformA,
+      payload({ primaryCreator: name, creators: [{ name, sourceRole: '作画' }] })
+    );
+    expect(res.primaryCreator).toEqual({ name, creatorId: null, creatorName: 'みずたま' });
+    expect(res.creators[0]).toMatchObject({ name, creatorId: null, creatorName: 'みずたま' });
+  });
+
+  it('告知と言い切れない「@…」の違いや、2 人以上いるときは決めない', async () => {
+    await db.creator.create({ data: { name: 'みずたま@水玉工房' } });
+    expect((await primary('みずたま'))?.creatorId).toBeNull();
+    await db.creator.create({ data: { name: 'みずたま', distinguishingText: 'A' } });
+    await db.creator.create({ data: { name: 'みずたま', distinguishingText: 'B' } });
+    expect((await primary('みずたま@C105'))?.creatorId).toBeNull();
+  });
+});
+
 describe('resolveCollectedPayload — primaryCreatorExternalId（対応表で作者を引く）', () => {
   const remember = (platformId: number, payeeExternalId: string, creatorId: number) =>
     db.collectedPayeeCreator.create({ data: { platformId, payeeExternalId, creatorId } });
@@ -299,10 +338,23 @@ describe('resolveCollectedPayload — tags', () => {
     );
 
     expect(res.tags).toEqual([
-      { name: '佐藤太郎(制服)', tagIds: [person.id, uniform.id] },
-      { name: 'アクション', tagIds: [action.id] },
-      { name: '未登録タグ', tagIds: [] }
+      {
+        name: '佐藤太郎(制服)',
+        tagIds: [person.id, uniform.id],
+        tagTitles: ['佐藤太郎', '制服']
+      },
+      { name: 'アクション', tagIds: [action.id], tagTitles: ['アクション'] },
+      { name: '未登録タグ', tagIds: [], tagTitles: [] }
     ]);
+  });
+
+  it('別名で届いた表記には、本来の名前を tagTitles で添える（name は届いた表記のまま）', async () => {
+    const fantasy = await createTag('ファンタジー');
+    await db.tagAlias.create({ data: { name: '幻想', tagId: fantasy.id } });
+
+    const res = await resolveCollectedPayload(db, platformA, payload({ tagNames: ['幻想'] }));
+
+    expect(res.tags).toEqual([{ name: '幻想', tagIds: [fantasy.id], tagTitles: ['ファンタジー'] }]);
   });
 
   it('同じ文字列が別名にもタグ本体にもある場合は別名が勝つ（resolveTagIds と同じ優先順）', async () => {

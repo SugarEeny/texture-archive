@@ -7,6 +7,12 @@ import { tagVisibleWhere } from '../helpers/tagScope';
 import { requireScope } from '../middleware/accessScope';
 import { normalizeCategoryName } from '../helpers/masterCsv/tags/snapshot';
 
+/** 括弧の中に来たら分ける分類かの印（`autoSplitTags.ts`）。省略は undefined ＝ 今のまま（作成なら付けない） */
+function readAutoSplit(value: unknown): boolean | undefined {
+  if (value === undefined || typeof value === 'boolean') return value;
+  throw new HttpError(400, 'autoSplit は真偽値で指定してください');
+}
+
 export function createTagCategoriesRouter(db: PrismaClient) {
   const router = Router();
 
@@ -18,7 +24,14 @@ export function createTagCategoriesRouter(db: PrismaClient) {
         // 件数も見えるタグだけで数える（R18 タグの存在を件数から悟らせない）
         include: { _count: { select: { tags: { where: tagVisibleWhere(requireScope(req)) } } } }
       });
-      res.json(categories.map((c) => ({ id: c.id, name: c.name, tagCount: c._count.tags })));
+      res.json(
+        categories.map((c) => ({
+          id: c.id,
+          name: c.name,
+          autoSplit: c.autoSplit,
+          tagCount: c._count.tags
+        }))
+      );
     })
   );
 
@@ -31,9 +44,10 @@ export function createTagCategoriesRouter(db: PrismaClient) {
       if (name === '') {
         throw new HttpError(400, 'カテゴリー名は必須です');
       }
+      const autoSplit = readAutoSplit(req.body.autoSplit);
       try {
-        const cat = await db.tagCategory.create({ data: { name } });
-        res.status(201).json({ id: cat.id, name: cat.name, tagCount: 0 });
+        const cat = await db.tagCategory.create({ data: { name, autoSplit } });
+        res.status(201).json({ id: cat.id, name: cat.name, autoSplit: cat.autoSplit, tagCount: 0 });
       } catch (e) {
         mapPrismaError(e, { duplicate: '同名のカテゴリーが既に存在します' });
       }
@@ -50,12 +64,13 @@ export function createTagCategoriesRouter(db: PrismaClient) {
       if (name === '') {
         throw new HttpError(400, 'カテゴリー名は必須です');
       }
+      const autoSplit = readAutoSplit(req.body.autoSplit);
       const existing = await db.tagCategory.findUnique({ where: { id } });
       if (!existing) {
         throw new HttpError(404, 'Category not found');
       }
-      const updated = await db.tagCategory.update({ where: { id }, data: { name } });
-      res.json({ id: updated.id, name: updated.name });
+      const updated = await db.tagCategory.update({ where: { id }, data: { name, autoSplit } });
+      res.json({ id: updated.id, name: updated.name, autoSplit: updated.autoSplit });
     })
   );
 

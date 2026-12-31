@@ -75,6 +75,17 @@ describe('ensureInboxPlatform', () => {
     expect(await db.platform.count()).toBe(1);
   });
 
+  it('www. 付きの登録でも、人ごとのサブドメインの url をその行へ寄せる', async () => {
+    const p = await db.platform.create({ data: { name: '登録済み' } });
+    await db.platformDomain.create({ data: { platformId: p.id, domain: 'www.example.com' } });
+    const r = await ensureInboxPlatform(db, {
+      name: '別名のサイト',
+      url: 'https://creator.example.com/posts/1',
+      type: 'subscription'
+    });
+    expect(r).toMatchObject({ id: p.id, created: false });
+  });
+
   it('候補の順で最初に当たったもの（完全一致が親ドメインより優先）', async () => {
     const parent = await db.platform.create({ data: { name: '親' } });
     const exact = await db.platform.create({ data: { name: '完全' } });

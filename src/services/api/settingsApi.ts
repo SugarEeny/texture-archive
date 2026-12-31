@@ -3,6 +3,7 @@ import type { ContentsViewSettings } from '../../types/contentsView';
 import type { CustomView } from '../../types/customView';
 import type { HomeSetting } from '../../types/homeSetting';
 import type { NewBadgeSetting } from '../../types/newBadgeSetting';
+import type { TagOrderSetting } from '../../types/tagOrder';
 import type { BookmarkListPlaybackSetting } from '../../types/bookmarkListPlaybackSetting';
 import type { SharedVisibilitySetting } from '../../types/sharedVisibilitySetting';
 import type { ViewerSettings } from '../../types/viewer';
@@ -32,6 +33,8 @@ export interface SettingsApi {
   /** 新着バッジの個人設定 */
   getNewBadgeSetting: () => Promise<NewBadgeSetting>;
   putNewBadgeSetting: (setting: NewBadgeSetting) => Promise<NewBadgeSetting>;
+  getTagOrderSetting: () => Promise<TagOrderSetting>;
+  putTagOrderSetting: (setting: TagOrderSetting) => Promise<TagOrderSetting>;
   /** ブックマークリストの連続再生の個人設定 */
   getBookmarkListPlaybackSetting: () => Promise<BookmarkListPlaybackSetting>;
   putBookmarkListPlaybackSetting: (
@@ -147,6 +150,22 @@ export const settingsApi: SettingsApi = {
       body: JSON.stringify(setting)
     });
     if (!r.ok) throw new Error('新着バッジの設定の保存に失敗しました');
+    return r.json();
+  },
+
+  getTagOrderSetting: async () => {
+    const r = await apiFetch(`${API_BASE}/settings/tag-order`);
+    if (!r.ok) throw new Error('タグの並び順の設定の取得に失敗しました');
+    return r.json();
+  },
+
+  putTagOrderSetting: async (setting) => {
+    const r = await apiFetch(`${API_BASE}/settings/tag-order`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(setting)
+    });
+    if (!r.ok) throw new Error('タグの並び順の設定の保存に失敗しました');
     return r.json();
   },
 

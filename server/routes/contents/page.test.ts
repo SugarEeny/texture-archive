@@ -137,7 +137,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  if (fs.existsSync(tmpDir)) fs.rmSync(tmpDir, { recursive: true, force: true });
+  // ルートは応答の後に縮小画像の控えを裏で書く。消している最中に重なると ENOTEMPTY になるので、やり直す
+  await fs.promises.rm(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   await db.contentFile.deleteMany();
   await db.contentProgress.deleteMany();
   await db.contentBookmark.deleteMany();

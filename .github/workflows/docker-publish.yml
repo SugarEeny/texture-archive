@@ -1,5 +1,7 @@
-# amd64 のイメージを作って GHCR へ送る。
+# amd64 と arm64 のイメージを作って GHCR へ送る。
 #
+# - build が種類ごとに同じ種類の機械で作り（エミュレーションは遅い）、タグを付けずに送る。4 つとも
+#   できたら merge が 1 つのタグにまとめる。片方の種類だけの :latest は出ない
 # - 公開リポジトリ: v* のタグ（例 v0.1.0）で、配布するイメージ（:0.1.0 と :0.1 と :latest）を作る。
 #   v0.2.0-rc.1 のような試しの版は、その版の名前だけを付けて :latest は動かさない
 # - それ以外のリポジトリ（開発用）: 手で動かしたときだけ、名前の末尾に -dev を付けた別のイメージを作る。
@@ -23,22 +25,34 @@ concurrency:
 
 env:
   IMAGE_SUFFIX: ${{ github.repository != 'SugarEeny/texture-archive' && '-dev' || '' }}
+  # build（版のラベル）と merge（タグ）の両方が使う
+  TAG_RULES: |
+    type=semver,pattern={{version}}
+    type=semver,pattern={{major}}.{{minor}}
+    type=raw,value=latest,enable=${{ github.ref_type != 'tag' }}
+    type=sha,prefix=sha-,enable=${{ github.ref_type != 'tag' }}
 
 jobs:
   build:
     # 公開リポジトリではタグのとき、開発用ではタグでないとき（= 手で動かしたとき）だけ
     if: (github.repository == 'SugarEeny/texture-archive') == (github.ref_type == 'tag')
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
+        image: [texture-archive, texture-archive-tusd]
+        arch: [amd64, arm64]
         include:
           - image: texture-archive
             context: .
           - image: texture-archive-tusd
             context: ./third_party/tusd-mdc
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: タグと package.json の版をそろえる
         if: github.ref_type == 'tag'
@@ -49,36 +63,82 @@ jobs:
             exit 1
           fi
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/sugareeny/${{ matrix.image }}${{ env.IMAGE_SUFFIX }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ github.ref_type != 'tag' }}
-            type=sha,prefix=sha-,enable=${{ github.ref_type != 'tag' }}
+          tags: ${{ env.TAG_RULES }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
 
-      - uses: docker/build-push-action@v6
+      - id: build
+        uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.context }}
-          platforms: linux/amd64
-          push: true
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=ghcr.io/sugareeny/${{ matrix.image }}${{ env.IMAGE_SUFFIX }},push-by-digest=true,name-canonical=true,push=true
           # 画面に出す版（タグのときだけ）とコミット。tusd の Dockerfile は使わない
           build-args: |
             APP_VERSION=${{ github.ref_type == 'tag' && github.ref_name || '' }}
             APP_COMMIT=${{ github.sha }}
-          tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}-${{ matrix.arch }}
+
+      # 送ったイメージの番号（digest）を、ファイル名にして merge へ渡す
+      - run: mkdir -p "$RUNNER_TEMP/digests" && touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+
+      # 名前の末尾をイメージ名にする（先頭だと texture-archive の検索に -tusd の分まで掛かる）
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.arch }}-${{ matrix.image }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  merge:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [texture-archive, texture-archive-tusd]
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: digest-*-${{ matrix.image }}
+          path: ${{ runner.temp }}/digests
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/sugareeny/${{ matrix.image }}${{ env.IMAGE_SUFFIX }}
+          tags: ${{ env.TAG_RULES }}
+
+      - name: 2 種類を 1 つのタグにまとめる
+        working-directory: ${{ runner.temp }}/digests
+        env:
+          IMAGE: ghcr.io/sugareeny/${{ matrix.image }}${{ env.IMAGE_SUFFIX }}
+        run: |
+          mapfile -t tags < <(jq -r '.tags[] | "--tag", .' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          docker buildx imagetools create "${tags[@]}" $(printf "$IMAGE@sha256:%s " *)
+          docker buildx imagetools inspect "${tags[1]}"

@@ -7,10 +7,9 @@ const COUNTS = { metadata: 12, creators: 3, publishers: 2 };
 
 describe('inboxSectionPages', () => {
   // 取り込みのページを足したのに対応表を忘れると、そのページだけ件数も点も出ない
-  it('取り込みの全ページに件数の種類が対応している', () => {
-    for (const page of SECTION_PAGES.inbox ?? []) {
-      expect(INBOX_COUNT_KEY[page.to]).toBeDefined();
-    }
+  it('取り込みのページに件数の種類が対応している（タグとフォルダからの取り込みは持たない）', () => {
+    const missing = (SECTION_PAGES.inbox ?? []).filter((page) => !INBOX_COUNT_KEY[page.to]);
+    expect(missing.map((page) => page.to)).toEqual(['/inbox/tags', '/inbox/folders']);
   });
 
   it('inboxBadges はページの to をキーに件数を返す', () => {

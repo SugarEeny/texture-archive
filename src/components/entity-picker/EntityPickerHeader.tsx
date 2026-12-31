@@ -49,7 +49,6 @@ export function EntityPickerHeader({
   resultCount,
   onClose
 }: EntityPickerHeaderProps) {
-  const handleClear = () => onQueryChange('');
   const toggleValue: PeopleViewMode = viewMode === 'compact' ? 'list' : 'card';
   const handleToggleChange = (mode: PeopleViewMode) => {
     onViewModeChange(mode === 'list' ? 'compact' : 'card');
@@ -77,7 +76,6 @@ export function EntityPickerHeader({
         <SearchInput
           value={query}
           onChange={onQueryChange}
-          onClear={handleClear}
           placeholder='名前で検索...'
           className='min-w-48 flex-1 bg-background'
         />

@@ -8,6 +8,7 @@ import {
   newBadgeSettingSchema,
   bookmarkListPlaybackSettingSchema,
   sharedVisibilitySettingSchema,
+  tagOrderSettingSchema,
   defaultUserSettings,
   type UserSettings,
   type UserSettingKey,
@@ -15,7 +16,8 @@ import {
   type HomeSetting,
   type NewBadgeSetting,
   type BookmarkListPlaybackSetting,
-  type SharedVisibilitySetting
+  type SharedVisibilitySetting,
+  type TagOrderSetting
 } from './schema';
 import type { ViewerSettings, CustomView } from '../appSettings/schema';
 
@@ -35,7 +37,8 @@ const SCHEMA_BY_KEY = {
   home: homeSettingSchema,
   newBadge: newBadgeSettingSchema,
   bookmarkListPlayback: bookmarkListPlaybackSettingSchema,
-  sharedVisibility: sharedVisibilitySettingSchema
+  sharedVisibility: sharedVisibilitySettingSchema,
+  tagOrder: tagOrderSettingSchema
 } as const satisfies Record<UserSettingKey, { parse: (v: unknown) => unknown }>;
 
 /**
@@ -75,7 +78,8 @@ export async function readUserSettings(db: PrismaClient, userId: string): Promis
       byKey.get('sharedVisibility'),
       sharedVisibilitySettingSchema,
       defaultUserSettings.sharedVisibility
-    )
+    ),
+    tagOrder: parseOr(byKey.get('tagOrder'), tagOrderSettingSchema, defaultUserSettings.tagOrder)
   };
 }
 
@@ -145,6 +149,17 @@ export async function readUserSharedVisibilitySetting(
     where: { userId_key: { userId, key: 'sharedVisibility' } }
   });
   return parseOr(row?.value, sharedVisibilitySettingSchema, defaultUserSettings.sharedVisibility);
+}
+
+/** タグの候補の並び順の個人設定。未保存・壊れた値は既定を返す */
+export async function readUserTagOrderSetting(
+  db: PrismaClient,
+  userId: string
+): Promise<TagOrderSetting> {
+  const row = await db.userSetting.findUnique({
+    where: { userId_key: { userId, key: 'tagOrder' } }
+  });
+  return parseOr(row?.value, tagOrderSettingSchema, defaultUserSettings.tagOrder);
 }
 
 /** 検証してから保存する。不正値は例外（ルート側で 400 になる） */

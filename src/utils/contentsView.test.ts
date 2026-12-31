@@ -99,6 +99,7 @@ describe('isSameView', () => {
     columns: { sp: 1, tb: 2, pc: 3 },
     width: { basis: 'min', px: 280 },
     thumbnailFit: 'cover',
+    thumbnailPosition: 'center',
     tile: { ...DEFAULT_TILE }
   };
 
@@ -122,6 +123,7 @@ describe('isSameView', () => {
     ['width.basis', { ...base, width: { ...base.width, basis: 'max' as const } }],
     ['width.px', { ...base, width: { ...base.width, px: 300 } }],
     ['thumbnailFit', { ...base, thumbnailFit: 'contain' as const }],
+    ['thumbnailPosition', { ...base, thumbnailPosition: 'top' as const }],
     ['tile.mode', { ...base, tile: { ...base.tile, mode: 'width' as const } }],
     [
       'tile.columns.sp',
@@ -156,6 +158,7 @@ describe('resolveViewVars', () => {
     columns: { sp: 1, tb: 2, pc: 3 },
     width: { basis: 'min', px: 280 },
     thumbnailFit: 'cover',
+    thumbnailPosition: 'center',
     tile: { ...DEFAULT_TILE }
   };
 
@@ -167,6 +170,7 @@ describe('resolveViewVars', () => {
       '--ta-view-gap': '16px',
       '--ta-view-outer-pad': '0px',
       '--ta-thumb-fit': 'cover',
+      '--ta-thumb-position': 'center',
       '--ta-tile-radius': '8px'
     });
   });
@@ -180,6 +184,7 @@ describe('resolveViewVars', () => {
       '--ta-view-gap': '16px',
       '--ta-view-outer-pad': '0px',
       '--ta-thumb-fit': 'cover',
+      '--ta-thumb-position': 'center',
       '--ta-tile-radius': '8px'
     });
   });
@@ -193,6 +198,7 @@ describe('resolveViewVars', () => {
       '--ta-view-gap': '16px',
       '--ta-view-outer-pad': '0px',
       '--ta-thumb-fit': 'cover',
+      '--ta-thumb-position': 'center',
       '--ta-tile-radius': '8px'
     });
   });
@@ -207,6 +213,7 @@ describe('resolveViewVars', () => {
         '--ta-view-gap': '0px',
         '--ta-view-outer-pad': '0px',
         '--ta-thumb-fit': 'cover',
+        '--ta-thumb-position': 'center',
         '--ta-tile-radius': '8px'
       });
     }
@@ -221,6 +228,7 @@ describe('resolveViewVars', () => {
       '--ta-view-gap': '0px',
       '--ta-view-outer-pad': '0px',
       '--ta-thumb-fit': 'cover',
+      '--ta-thumb-position': 'center',
       '--ta-tile-radius': '8px'
     });
   });
@@ -232,6 +240,24 @@ describe('resolveViewVars', () => {
       expect(result['--ta-thumb-fit']).toBe('contain');
     }
   );
+
+  it.each([['card' as const], ['tile' as const], ['list' as const], ['compact' as const]])(
+    '切り抜く位置「上」は viewMode=%s でも、切り抜いて表示のときに効く',
+    (viewMode) => {
+      const config = { ...columnsConfig, viewMode, thumbnailPosition: 'top' as const };
+      expect(resolveViewVars(config, null)['--ta-thumb-position']).toBe('center top');
+    }
+  );
+
+  // object-position は contain にも効くので、そのままだと横長の画像が枠の上に寄る
+  it('全体を表示のときは、切り抜く位置が「上」でも中央に置く', () => {
+    const config = {
+      ...columnsConfig,
+      thumbnailFit: 'contain' as const,
+      thumbnailPosition: 'top' as const
+    };
+    expect(resolveViewVars(config, null)['--ta-thumb-position']).toBe('center');
+  });
 
   it('幅モードで実測列数があっても thumbnailFit はそのまま出る', () => {
     const widthConfig = {
@@ -271,6 +297,7 @@ describe('resolveViewVars', () => {
         '--ta-view-gap': '12px',
         '--ta-view-outer-pad': '12px',
         '--ta-thumb-fit': 'cover',
+        '--ta-thumb-position': 'center',
         '--ta-tile-radius': '16px'
       });
     });
@@ -295,6 +322,7 @@ describe('resolveViewVars', () => {
         '--ta-view-gap': '12px',
         '--ta-view-outer-pad': '12px',
         '--ta-thumb-fit': 'cover',
+        '--ta-thumb-position': 'center',
         '--ta-tile-radius': '16px'
       });
     });
@@ -318,6 +346,7 @@ describe('resolveSizeConfig', () => {
     columns: { sp: 1, tb: 2, pc: 3 },
     width: { basis: 'min', px: 280 },
     thumbnailFit: 'cover',
+    thumbnailPosition: 'center',
     tile: { ...DEFAULT_TILE, columns: { sp: 9, tb: 9, pc: 9 } }
   };
 
@@ -348,6 +377,7 @@ describe('resolveEffectiveGapPx', () => {
     columns: { sp: 1, tb: 2, pc: 3 },
     width: { basis: 'min', px: 280 },
     thumbnailFit: 'cover',
+    thumbnailPosition: 'center',
     tile: { ...DEFAULT_TILE, gapPx: 20 }
   };
 
@@ -381,6 +411,7 @@ describe('resolveViewVars: 外周余白（--ta-view-outer-pad）', () => {
     columns: { sp: 1, tb: 2, pc: 3 },
     width: { basis: 'min', px: 280 },
     thumbnailFit: 'cover',
+    thumbnailPosition: 'center',
     tile: { ...DEFAULT_TILE, gapPx: 20 }
   };
 

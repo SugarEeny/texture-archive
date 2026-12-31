@@ -95,11 +95,10 @@ export interface SubscriptionPlanWithUsage {
 export interface TagCategory {
   id: number;
   name: string;
+  autoSplit: boolean;
 }
 
-export interface TagCategoryWithCount {
-  id: number;
-  name: string;
+export interface TagCategoryWithCount extends TagCategory {
   tagCount: number;
 }
 

@@ -20,6 +20,13 @@ export interface UpdateTagInput extends TagInputCommon {
   aliases?: string[];
 }
 
+/** カテゴリーの作成・更新で送るもの */
+export interface TagCategoryInput {
+  name: string;
+  /** 衣装など、`キャラA(制服)` の括弧の中に来たら、キャラと分けて付けるカテゴリーか */
+  autoSplit: boolean;
+}
+
 export interface CreateTagInput extends TagInputCommon {
   name: string;
   /**
@@ -107,8 +114,8 @@ export interface TagsApi {
     primaryParentId: number | null;
   }>;
   getTagCategoriesWithCount: () => Promise<TagCategoryWithCount[]>;
-  createTagCategory: (name: string) => Promise<TagCategoryWithCount>;
-  updateTagCategory: (id: number, name: string) => Promise<void>;
+  createTagCategory: (data: TagCategoryInput) => Promise<TagCategoryWithCount>;
+  updateTagCategory: (id: number, data: TagCategoryInput) => Promise<void>;
   deleteTagCategory: (id: number) => Promise<void>;
   getAllTagsWithDetails: () => Promise<TagDetail[]>;
   updateTag: (id: number, data: UpdateTagInput) => Promise<void>;
@@ -121,11 +128,13 @@ export interface TagsApi {
 export const tagsApi: TagsApi = {
   getTagCategories: async () => {
     const response = await apiFetch(`${API_BASE}/tag-categories`);
+    if (!response.ok) throw new Error('カテゴリー一覧の取得に失敗しました');
     return response.json();
   },
 
   getAllTags: async () => {
     const response = await apiFetch(`${API_BASE}/tags`);
+    if (!response.ok) throw new Error('タグ一覧の取得に失敗しました');
     return response.json();
   },
 
@@ -166,11 +175,11 @@ export const tagsApi: TagsApi = {
     return response.json();
   },
 
-  createTagCategory: async (name: string): Promise<TagCategoryWithCount> => {
+  createTagCategory: async (data: TagCategoryInput): Promise<TagCategoryWithCount> => {
     const response = await apiFetch(`${API_BASE}/tag-categories`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name })
+      body: JSON.stringify(data)
     });
     if (!response.ok) {
       const err = await response.json();
@@ -179,11 +188,11 @@ export const tagsApi: TagsApi = {
     return response.json();
   },
 
-  updateTagCategory: async (id: number, name: string): Promise<void> => {
+  updateTagCategory: async (id: number, data: TagCategoryInput): Promise<void> => {
     const response = await apiFetch(`${API_BASE}/tag-categories/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name })
+      body: JSON.stringify(data)
     });
     if (!response.ok) {
       const err = await response.json();

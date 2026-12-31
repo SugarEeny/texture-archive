@@ -15,6 +15,7 @@ import { useMasterData } from '@/contexts/useMasterData';
 import type { TermAlias, SiteTermKind } from '@/services/api';
 import { EMPTY_TERM_MESSAGE } from './masterTermAliasesShared';
 import { includesMatch } from '@/utils/kanaMatch';
+import { MASTER_SEARCH_PLACEHOLDER, matchesRecordId } from '@/utils/masterListFilter';
 
 interface Props {
   kind: SiteTermKind;
@@ -95,8 +96,8 @@ export function MasterTermAliasesTab({
   ];
 
   const q = search.trim();
-  const filtered = list.aliases.filter((a) =>
-    includesMatch(`${a.sourceTerm} ${a.target ?? ''}`, q)
+  const filtered = list.aliases.filter(
+    (a) => includesMatch(`${a.sourceTerm} ${a.target ?? ''}`, q) || matchesRecordId(a.id, q)
   );
 
   // 失敗は throw して EntityFormDialog に入力を残させる（reset を飛ばす契約）
@@ -157,6 +158,7 @@ export function MasterTermAliasesTab({
         <MasterTableLayout
           searchValue={search}
           onSearchChange={setSearch}
+          searchPlaceholder={MASTER_SEARCH_PLACEHOLDER}
           actions={platformFilter}
           onAdd={() => setIsAddOpen(true)}
         >
@@ -205,6 +207,7 @@ export function MasterTermAliasesTab({
           }
         }}
         title={`対応を編集（${label} / ${editTarget?.platform ?? ''}）`}
+        recordId={editTarget?.id}
         fields={editFields}
         initialValues={(editTarget ?? undefined) as Record<string, unknown> | undefined}
         mapToSubmit={({ values }) => ({

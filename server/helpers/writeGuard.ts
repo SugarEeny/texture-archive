@@ -50,6 +50,8 @@ const USER_WRITABLE: ReadonlyArray<{ method: string; pattern: RegExp }> = [
   { method: 'PUT', pattern: /^\/settings\/bookmark-list-playback$/ },
   // 他のユーザーの共有を表示するかの個人設定。同じく自分の分だけ書くので user にも許す
   { method: 'PUT', pattern: /^\/settings\/shared-visibility$/ },
+  // タグの候補の並び順の個人設定。同じく自分の分だけ書くので user にも許す
+  { method: 'PUT', pattern: /^\/settings\/tag-order$/ },
   // お気に入り（クリエイター/パブリッシャー/シリーズ）。ユーザーごとの個人状態なので user にも許す。
   // kind はワイルドカードにせず列挙し、4種目を足す時は意図的にここを増やす（fail-closed 維持）
   { method: 'PUT', pattern: new RegExp(`^/favorites/(creators|publishers|series)/${NUM}$`) },
@@ -64,6 +66,9 @@ const USER_WRITABLE: ReadonlyArray<{ method: string; pattern: RegExp }> = [
   { method: 'DELETE', pattern: new RegExp(`^/content-lists/${NUM}/items$`) },
   { method: 'PUT', pattern: new RegExp(`^/content-lists/${NUM}/items/${NUM}$`) },
   { method: 'DELETE', pattern: new RegExp(`^/content-lists/${NUM}/items/${NUM}$`) },
+  // マスタ CSV の、選んだ行だけの書き出し。ID を本文で渡すための POST で、何も書かない
+  // （全件の GET と同じ人に開く。R18 タグの扱いはルート側が見る）
+  { method: 'POST', pattern: /^\/master-csv\/[a-z0-9-]+\/export$/ },
   // ダッシュボード。ユーザーごとの個人の飾り棚なので user にも許す
   // （ここに無いと role=user は自分のダッシュボードすら保存できない）。
   // 所有者以外を弾く認可は helpers/dashboardAccess.ts が担当する

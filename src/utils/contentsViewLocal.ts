@@ -82,12 +82,16 @@ function parseView(raw: unknown): ContentsViewSettings | null {
   // thumbnailFit も同様に後から追加したキー。欠損は cover として補完し、不正値は全体を棄却する
   const thumbnailFit = parseThumbnailFit(o['thumbnailFit']);
   if (thumbnailFit === null) return null;
+  // thumbnailPosition も同様に後から追加したキー。欠損は center として補完し、不正値は全体を棄却する
+  const thumbnailPosition = parseThumbnailPosition(o['thumbnailPosition']);
+  if (thumbnailPosition === null) return null;
   // tile も同様に後から追加したキー（タイル表示）。欠損は出荷時既定で補完し、不正値は全体を棄却する
   const tile = parseTile(o['tile']);
   if (tile === null) return null;
   return {
     viewMode,
     thumbnailFit,
+    thumbnailPosition,
     mode: o['mode'],
     columns: { sp, tb, pc },
     width: { basis: width['basis'], px },
@@ -103,6 +107,11 @@ function parseViewMode(v: unknown): 'card' | 'list' | 'compact' | 'tile' | null 
 function parseThumbnailFit(v: unknown): 'cover' | 'contain' | null {
   if (v === undefined) return 'cover';
   return v === 'cover' || v === 'contain' ? v : null;
+}
+
+function parseThumbnailPosition(v: unknown): 'center' | 'top' | null {
+  if (v === undefined) return 'center';
+  return v === 'center' || v === 'top' ? v : null;
 }
 
 function parseTile(raw: unknown): ContentsViewTileSettings | null {

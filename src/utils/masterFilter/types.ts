@@ -1,6 +1,6 @@
 /**
- * マスタ管理一覧（クリエイター / 出版社 / シリーズ / プラットフォーム / サブスクプラン / サブスク契約）の
- * 複数条件絞り込みで共有する型定義。
+ * マスタ管理一覧（クリエイター / 出版社 / シリーズ / プラットフォーム / サブスクプラン / サブスク契約 /
+ * タグ）の複数条件絞り込みで共有する型定義。
  *
  * 画面ごとの条件定義（MasterFilterDef の配列）は各画面側で宣言し、共通のドロワー・チップ・フックが
  * この型を介して処理する。UI・フック・画面ごとの定義本体は後続の実装で追加する。
@@ -14,19 +14,37 @@ export type MasterFilterKind = 'multi' | 'presence' | 'choice' | 'range' | 'only
  * id はすべて文字列に揃える（数値 id を持つエンティティは String() 化して格納する）。
  */
 export type MasterFilterValue =
-  | { kind: 'multi'; ids: readonly string[] }
+  | {
+      kind: 'multi';
+      /** 含む。既定はどれかに当たれば一致（OR） */
+      ids: readonly string[];
+      /** 除外。どれか 1 つに当たれば外す（match は効かない）。空なら持たない */
+      excludeIds?: readonly string[];
+      /** 'and' なら ids をすべて持つ行だけ一致。候補を選ぶ前に切り替えられるよう、ids が空でも保つ */
+      match?: 'and';
+    }
   | { kind: 'presence'; value: 'yes' | 'no' }
   | { kind: 'choice'; value: string }
   | { kind: 'range'; min: number | null; max: number | null }
   | { kind: 'only' };
 
-/** キーが存在しない = その条件は未指定（効いていない） */
+export type MultiFilterValue = Extract<MasterFilterValue, { kind: 'multi' }>;
+
+/** multi の候補を足す先 */
+export type MultiFilterMode = 'include' | 'exclude';
+
+/**
+ * キーが存在しない = その条件は未指定（効いていない）。
+ * 例外は match だけが残った multi で、効いているかは isEffectiveFilterValue で見る
+ */
 export type MasterFilterValues = Readonly<Record<string, MasterFilterValue>>;
 
 /** multi / choice の選択肢 */
 export interface FilterOption {
   id: string;
   label: string;
+  /** 候補の分類（multi の groups の id） */
+  groupId?: string;
 }
 
 /**
@@ -41,7 +59,12 @@ export type MasterFilterDef<T> =
       options: readonly FilterOption[];
       resolveLabel(id: string): string | null;
       valuesOf(item: T): readonly string[];
+      /** 検索欄を付け、候補を高さの決まった箱に入れる。件数が増えていく条件は必ず true にする */
       searchable?: boolean;
+      /** 候補の分類。渡すと箱の上にタブを出し、options の groupId で絞れる（searchable のときだけ） */
+      groups?: readonly FilterOption[];
+      /** 「OR / AND」を出すか。1 件が複数の値を持つ条件だけ true（値が 1 つなら AND は常に 0 件） */
+      allowMatchAll?: boolean;
       /**
        * ラベル解決元（マスタ一覧）の取得が完了しているか。既定 true。
        * false の間は resolveLabel が null を返しても「削除済み」と判定しない

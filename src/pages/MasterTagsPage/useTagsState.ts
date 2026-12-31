@@ -1,13 +1,13 @@
 import { useState, useMemo, useCallback } from 'react';
 import { includesMatch } from '@/utils/kanaMatch';
+import { matchesRecordId } from '@/utils/masterListFilter';
 import { useMasterTags } from '@/hooks/useMasterTags';
+import { useMasterFilter } from '@/hooks/useMasterFilter';
 import { useTableSort } from '@/hooks/useTableSort';
 import { useTagCacheInvalidation } from '@/hooks/useTagCacheInvalidation';
 import { api, type TagDetail, type TagRemapOp } from '@/services/api';
-
-export type SelectedCategory = number | null | undefined;
-/** 成人向けの絞り込み。null は絞らない（FilterSegment の「すべて」と同じ表し方） */
-export type AdultFilter = 'yes' | 'no' | null;
+import { buildTagFilterDefs } from '@/utils/masterFilter/defs/tagFilters';
+import { useTagOrder } from '@/utils/tagOrderSettingStore';
 
 export function useTagsState() {
   const {
@@ -82,51 +82,34 @@ export function useTagsState() {
     [runTagMutation, refresh]
   );
 
-  const [selectedCategory, setSelectedCategory] = useState<SelectedCategory>(undefined);
-  const [adultFilter, setAdultFilter] = useState<AdultFilter>(null);
   const [tagSearch, setTagSearch] = useState('');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isAddTagOpen, setIsAddTagOpen] = useState(false);
   const [remapTagTarget, setRemapTagTarget] = useState<TagDetail | null>(null);
 
-  const filteredTags = useMemo(() => {
-    const byCategory =
-      selectedCategory === undefined
-        ? tags
-        : selectedCategory === null
-          ? tags.filter((t) => t.categoryId === null)
-          : tags.filter((t) => t.categoryId === selectedCategory);
-    const byAdult =
-      adultFilter === null
-        ? byCategory
-        : byCategory.filter((t) => t.adult === (adultFilter === 'yes'));
-    const q = tagSearch;
-    return q ? byAdult.filter((t) => includesMatch(t.name, q)) : byAdult;
-  }, [tags, selectedCategory, adultFilter, tagSearch]);
+  const searched = useMemo(
+    () =>
+      tagSearch
+        ? tags.filter((t) => includesMatch(t.name, tagSearch) || matchesRecordId(t.id, tagSearch))
+        : tags,
+    [tags, tagSearch]
+  );
+  const tagOrder = useTagOrder();
+  const filterDefs = useMemo(
+    () => buildTagFilterDefs(tags, categories, !isLoading, tagOrder),
+    [tags, categories, isLoading, tagOrder]
+  );
+  const filter = useMasterFilter(searched, filterDefs);
 
-  const { sorted, sortKey, sortDir, toggleSort } = useTableSort(
-    filteredTags as unknown as Record<string, unknown>[]
+  const isNarrowed = tagSearch !== '' || filter.activeCount > 0;
+  const { sorted, sortKey, sortDir, setSort } = useTableSort(
+    filter.filtered as unknown as Record<string, unknown>[]
   );
 
   function getCategoryName(categoryId: number | null) {
     if (categoryId === null) return '未分類';
     return categories.find((c) => c.id === categoryId)?.name ?? '-';
   }
-
-  const categoryLabel =
-    selectedCategory === undefined
-      ? undefined
-      : selectedCategory === null
-        ? '未分類'
-        : getCategoryName(selectedCategory);
-  const adultLabel =
-    adultFilter === null ? undefined : adultFilter === 'yes' ? 'R18 のみ' : 'R18 を除く';
-  const activeFilterLabel = [categoryLabel, adultLabel].filter(Boolean).join('・') || undefined;
-
-  const clearFilters = useCallback(() => {
-    setSelectedCategory(undefined);
-    setAdultFilter(null);
-  }, []);
 
   return {
     refreshAfterImport,
@@ -138,11 +121,6 @@ export function useTagsState() {
     deleteTag,
     previewTagRemap,
     applyTagRemap,
-    selectedCategory,
-    setSelectedCategory,
-    adultFilter,
-    setAdultFilter,
-    clearFilters,
     tagSearch,
     setTagSearch,
     isFilterOpen,
@@ -151,12 +129,17 @@ export function useTagsState() {
     setIsAddTagOpen,
     remapTagTarget,
     setRemapTagTarget,
-    filteredTags,
+    filterDefs,
+    filter,
+    count: { shown: filter.filtered.length, total: tags.length },
+    // 絞り込み・検索をしているときだけ、CSV の書き出しを今の一覧の行に限れる
+    csvSelection: isNarrowed
+      ? { ids: filter.filtered.map((t) => t.id), total: tags.length }
+      : undefined,
     sorted,
     sortKey,
     sortDir,
-    toggleSort,
-    getCategoryName,
-    activeFilterLabel
+    setSort,
+    getCategoryName
   };
 }

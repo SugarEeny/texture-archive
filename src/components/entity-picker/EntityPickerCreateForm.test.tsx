@@ -5,6 +5,11 @@ import type { EntityPickerCreateFormProps } from './EntityPickerCreateForm';
 import { api } from '@/services/api';
 import { ApiError } from '@/services/apiFetch';
 
+const mockMasterRefresh = vi.fn(async () => {});
+vi.mock('@/contexts/useMasterData', () => ({
+  useMasterData: () => ({ refresh: mockMasterRefresh })
+}));
+
 vi.mock('@/services/api', () => ({
   api: {
     createCreator: vi.fn(),
@@ -110,6 +115,13 @@ describe('EntityPickerCreateForm', () => {
       name: 'ろすと',
       distinguishingText: '漫画家'
     });
+  });
+
+  it('creator を作ったら、プランなどの作者の選択肢も取り直す', async () => {
+    const { onCreated } = renderForm({ kind: 'creator' });
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(mockMasterRefresh).toHaveBeenCalledTimes(1);
   });
 
   it('publisher の作成では識別テキストなしで onCreated が呼ばれる', async () => {

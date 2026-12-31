@@ -11,6 +11,8 @@ interface Props {
   trashedTotal: number;
   /** 実行前に新しく作られるタグの件数 */
   newTagCount: number;
+  /** そのうち衣装（括弧の中）のカテゴリーで作るもの。作品名などが混ざることがあるので知らせる */
+  newCostumes: { count: number; categoryName: string } | null;
   busy: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -23,6 +25,7 @@ export function TagCleanupConfirmDialog({
   usageTotal,
   trashedTotal,
   newTagCount,
+  newCostumes,
   busy,
   onConfirm,
   onCancel
@@ -41,10 +44,15 @@ export function TagCleanupConfirmDialog({
         <p data-testid='tag-cleanup-confirm-summary' className='mt-2 text-sm text-muted-foreground'>
           {rowCount} 件のタグを分割・統合します。影響する作品の付与は合計 {usageTotal} 件
           {trashedTotal > 0 && `（うちゴミ箱 ${trashedTotal}件）`}です。
-          {newTagCount > 0 && ` 分割先のタグを新しく ${newTagCount} 件作成します。`}
+          {newTagCount > 0 && ` 分割先のタグを新しく ${newTagCount} 件作成します`}
+          {newCostumes !== null &&
+            newCostumes.count > 0 &&
+            `（うち ${newCostumes.count} 件は「${newCostumes.categoryName}」）`}
+          {newTagCount > 0 && '。'}
         </p>
         <p className='mt-2 text-xs text-muted-foreground'>
-          元のタグは削除され、取り消しはできません（元のタグ名は引き継ぎ先の別名として残ります）。
+          元のタグは削除され、取り消しはできません（元のタグ名は、引き継ぎ先が 1
+          つのときだけ別名として残ります）。
         </p>
         <div className='mt-4 flex justify-end gap-2'>
           <Button variant='outline' disabled={busy} onClick={onCancel}>

@@ -9,6 +9,8 @@ import {
   type ValidatedThumbnail
 } from '../collectedThumbnail';
 import { ensureInboxPlatform } from '../ensureInboxPlatform';
+import { linkAccounts, reflectLinkedAccounts } from '../accounts/linkAccounts';
+import { replaceProfileAccounts } from '../accounts/profileAccounts';
 import type { CreatorProfileEnvelope } from './creatorProfilesSchema';
 import {
   removeStaleProfileImages,
@@ -118,17 +120,17 @@ export async function saveCreatorProfile(
         coverPath: saved.cover ?? prev?.coverPath ?? null
       };
       // updatedAt / lastSeenAt は比べない（毎回動くので、比べると必ず updated になる）
-      const outcome: SaveCreatorProfileResult['outcome'] =
-        prev === null
-          ? 'created'
-          : (Object.keys(next) as (keyof typeof next)[]).every((k) => prev[k] === next[k])
-            ? 'unchanged'
-            : 'updated';
+      const isSame =
+        prev !== null &&
+        (Object.keys(next) as (keyof typeof next)[]).every((k) => prev[k] === next[k]);
       const row = await tx.collectedCreatorProfile.upsert({
         where,
         create: { platformId, creatorExternalId, ...next, lastSeenAt: now },
         update: { ...next, lastSeenAt: now }
       });
+      const accountsChanged = await replaceProfileAccounts(tx, row.id, creator.accounts ?? []);
+      const outcome: SaveCreatorProfileResult['outcome'] =
+        prev === null ? 'created' : isSame && !accountsChanged ? 'unchanged' : 'updated';
       const mapping = await tx.collectedPayeeCreator.findUnique({
         where: { platformId_payeeExternalId: { platformId, payeeExternalId: creatorExternalId } },
         select: { creatorId: true }
@@ -154,7 +156,7 @@ export async function saveCreatorProfile(
     throw err;
   }
 
-  const { outcome, row, prevPaths, creatorId } = txResult;
+  const { outcome, row, prevPaths } = txResult;
   for (const slot of SLOTS) {
     const p = saved[slot];
     if (p && p !== prevPaths[slot]) {
@@ -162,8 +164,16 @@ export async function saveCreatorProfile(
     }
   }
 
-  if (creatorId === null) return { outcome, creatorId: null, reflection: null, ...provisionalFlag };
-  const reflection = await reflectProfileRow(db, dataDir, row, creatorId);
+  // 届いた「同じ人のアカウント」で、この人にも、つながった別のサイトの人にも対応が付くことがある
+  const linked = await linkAccounts(db);
+  const own = linked.find((a) => a.platformId === platformId && a.externalId === creatorExternalId);
+  const creatorId = txResult.creatorId ?? own?.creatorId ?? null;
+  const reflection =
+    creatorId === null ? null : await reflectProfileRow(db, dataDir, row, creatorId);
+  await reflectLinkedAccounts(db, dataDir, linked);
+  if (creatorId === null || reflection === null) {
+    return { outcome, creatorId: null, reflection: null, ...provisionalFlag };
+  }
   if (reflection.links.failed) {
     logger.warn('inbox/saveCreatorProfile', 'Some creator profile fields could not be applied', {
       creatorId

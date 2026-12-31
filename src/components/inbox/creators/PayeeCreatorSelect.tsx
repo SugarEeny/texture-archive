@@ -3,6 +3,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '../../../lib/utils';
 import { creatorDisplayLabel } from '../../../utils/creatorDisplayLabel';
+import { CANDIDATE_REASONS } from '../../../utils/creators/creatorCandidates';
 import type { CreatorCandidateDto } from '../../../../server/helpers/inbox/payments/paymentDtoTypes';
 import { includesMatch } from '@/utils/kanaMatch';
 
@@ -15,7 +16,7 @@ interface CreatorOption {
 interface Props {
   /** 選んでいるクリエイター（表示名は呼び出し側が組む）。無ければ null */
   selected: { id: number; label: string } | null;
-  /** 名前（本名・別名）で引けた候補。タグ「本名で一致 / 別名で一致」を付けて先頭に並べる */
+  /** サーバーが挙げた候補。理由のタグ（本名で一致・同じリンクなど）を付けて先頭に並べる */
   candidates: readonly CreatorCandidateDto[];
   /** 全クリエイター（マスタ）。「他のクリエイターを検索…」の検索対象 */
   creators: readonly CreatorOption[];
@@ -34,7 +35,7 @@ const OPTION =
 
 /**
  * 支払先に対応させるクリエイターの選択（承認済みデザイン「クリエイター見出し ・ 4 つの状態」）。
- * 開くと、名前で引けた候補（一致の種類のタグ付き）→ 検索欄の順。検索欄は全クリエイターを名前・区別用
+ * 開くと、候補（理由のタグ付き）→ 検索欄の順。検索欄は全クリエイターを名前・区別用
  * テキストで絞り込み、結果は 50 件まで。状態（選択値）は持たず、開閉と検索語だけを内側に持つ。
  * `EntityPickerModal` は使わない（ペインの中で完結する軽い選択のため）。
  */
@@ -61,7 +62,7 @@ export const PayeeCreatorSelect = memo(function PayeeCreatorSelect({
     setOpen(false);
     setQuery('');
   };
-  const placeholder = candidates.length > 1 ? '選んでください' : 'クリエイターを選ぶ';
+  const placeholder = candidates.length > 0 ? '選んでください' : 'クリエイターを選ぶ';
 
   return (
     <Popover open={open && !disabled} onOpenChange={setOpen}>
@@ -100,7 +101,7 @@ export const PayeeCreatorSelect = memo(function PayeeCreatorSelect({
             >
               <span className='min-w-0 flex-1 truncate'>{creatorDisplayLabel(c)}</span>
               <span className={cn(TAG, 'bg-muted text-muted-foreground')}>
-                {c.via === 'name' ? '本名で一致' : '別名で一致'}
+                {CANDIDATE_REASONS[c.via]}
               </span>
               {c.id === selected?.id && <Check className='size-4 shrink-0' aria-hidden />}
             </button>

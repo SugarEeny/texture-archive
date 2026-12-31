@@ -240,6 +240,7 @@ export const defaultContentsViewTile: ContentsViewTileSettings = {
  * - columns: ビューポート幅のティア（sp <640 / tb 640-1023 / pc >=1024）ごとの列数。判定は CSS 側
  * - width:   カード1枚の最小幅 or 最大幅。列数は実効幅の実測から算出するためティアを持たない
  * - thumbnailFit: サムネイル画像の収め方（切り抜き / 全体表示）。表示形式に依らず全モード共通
+ * - thumbnailPosition: 切り抜き（cover）のときに残す位置。上 = 縦に長い画像は上の部分を残す。全モード共通
  * - tile: タイル表示専用の設定（サイズ・余白・角丸・タイトル/バッジ表示）。詳細は contentsViewTileSchema
  *
  * 端末ごとの上書き（localStorage `ta:contents:view`）も同じ形を保持し、丸ごと差し替える。
@@ -270,6 +271,7 @@ export const contentsViewSchema = z
       .strict()
       .default({ basis: 'min', px: 280 }),
     thumbnailFit: z.enum(['cover', 'contain']).default('cover'),
+    thumbnailPosition: z.enum(['center', 'top']).default('center'),
     // .default() 必須: v12 世代クライアントの tile 無し PUT を通すため
     tile: contentsViewTileSchema.default(() => ({ ...defaultContentsViewTile }))
   })
@@ -284,6 +286,7 @@ export const defaultContentsView: ContentsViewSettings = {
   columns: { sp: 1, tb: 2, pc: 3 },
   width: { basis: 'min', px: 280 },
   thumbnailFit: 'cover',
+  thumbnailPosition: 'center',
   tile: { ...defaultContentsViewTile }
 };
 

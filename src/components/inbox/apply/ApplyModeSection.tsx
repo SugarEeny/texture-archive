@@ -3,7 +3,12 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 
 const MODE_OPTIONS = [
-  { value: 'fill', label: '空欄の補完のみ', description: '既にある値は触らない' },
+  {
+    value: 'fill',
+    label: '空欄の補完のみ',
+    description:
+      '既にある値は触らない（フォルダから取り込んだときの仮の題名と「不明」だけは置き換える）'
+  },
   {
     value: 'overwrite',
     label: '既にある値も置き換える',

@@ -9,7 +9,9 @@ import type { TagCategoryWithCount, TagDetail } from '../services/api';
 
 vi.mock('../services/api');
 
-const mockCategories: TagCategoryWithCount[] = [{ id: 1, name: 'キャラクター', tagCount: 4 }];
+const mockCategories: TagCategoryWithCount[] = [
+  { id: 1, name: 'キャラクター', autoSplit: false, tagCount: 4 }
+];
 
 function tag(id: number, name: string, usageCount: number): TagDetail {
   return {
@@ -151,6 +153,43 @@ describe('MasterTagCleanupPage', () => {
     );
   });
 
+  it('括弧の中から作るタグは「キャラと分けて付ける」カテゴリーにし、実行前に件数を出す', async () => {
+    vi.mocked(api.getTagCategoriesWithCount).mockResolvedValue([
+      ...mockCategories,
+      { id: 7, name: 'コスチューム', autoSplit: true, tagCount: 0 }
+    ]);
+    const user = userEvent.setup();
+    await renderPage();
+    await user.click(screen.getByRole('button', { name: '全選択' }));
+    await user.click(runButton());
+    expect(screen.getByTestId('tag-cleanup-confirm-summary')).toHaveTextContent(
+      '新しく 3 件作成します（うち 2 件は「コスチューム」）'
+    );
+    await user.click(screen.getByRole('button', { name: '実行する' }));
+    await waitFor(() => expect(api.applyTagRemap).toHaveBeenCalled());
+    expect(vi.mocked(api.createTag).mock.calls.map(([arg]) => arg)).toEqual([
+      { name: '制服', categoryId: 7 },
+      { name: '太郎', categoryId: null },
+      { name: '作品A', categoryId: 7 }
+    ]);
+  });
+
+  it('「キャラと分けて付ける」カテゴリーが複数あれば、どれにもしない', async () => {
+    vi.mocked(api.getTagCategoriesWithCount).mockResolvedValue([
+      { id: 7, name: 'コスチューム', autoSplit: true, tagCount: 0 },
+      { id: 8, name: '髪型', autoSplit: true, tagCount: 0 }
+    ]);
+    const user = userEvent.setup();
+    await renderPage();
+    await selectAllAndConfirm(user);
+    await waitFor(() => expect(api.applyTagRemap).toHaveBeenCalled());
+    expect(vi.mocked(api.createTag).mock.calls.map(([arg]) => arg.categoryId)).toEqual([
+      null,
+      null,
+      null
+    ]);
+  });
+
   it('分割先の作成に失敗したら写像を適用しない', async () => {
     const user = userEvent.setup();
     vi.mocked(api.createTag).mockRejectedValue(new Error('その名前のタグが既に存在します'));
@@ -167,8 +206,8 @@ describe('MasterTagCleanupPage', () => {
     await waitFor(() => expect(api.applyTagRemap).toHaveBeenCalledTimes(1));
     const [ops] = vi.mocked(api.applyTagRemap).mock.calls[0];
     expect(ops).toEqual([
-      { fromTagId: 1, toTagIds: [2, 100], keepAlias: true },
-      { fromTagId: 3, toTagIds: [101, 102], keepAlias: true }
+      { fromTagId: 1, toTagIds: [2, 100], keepAlias: false },
+      { fromTagId: 3, toTagIds: [101, 102], keepAlias: false }
     ]);
   });
 

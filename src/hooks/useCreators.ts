@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { api, CreatorWithUsage } from '../services/api';
 import type { EntityLinkInput } from '../services/api';
 import type { BannerChange } from '../utils/bannerImage';
+import { useMasterData } from '../contexts/useMasterData';
 
 interface UseCreatorsReturn {
   creators: CreatorWithUsage[];
@@ -32,7 +33,14 @@ interface UseCreatorsReturn {
   refresh: () => Promise<void>;
 }
 
+/**
+ * クリエイターマスタ（/master/creators）。
+ *
+ * 変更後は一覧だけでなく master-data も取り直す — プラン・契約の作者の選択肢は
+ * `useMasterData().creatorsWithId` から引く（usePlatforms と同じ）
+ */
 export function useCreators(): UseCreatorsReturn {
+  const { refresh: refreshMasterData } = useMasterData();
   const [creators, setCreators] = useState<CreatorWithUsage[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -49,6 +57,10 @@ export function useCreators(): UseCreatorsReturn {
   useEffect(() => {
     fetchCreators();
   }, [fetchCreators]);
+
+  const refresh = useCallback(async () => {
+    await Promise.all([fetchCreators(), refreshMasterData()]);
+  }, [fetchCreators, refreshMasterData]);
 
   const createCreator = useCallback(
     async (
@@ -67,11 +79,11 @@ export function useCreators(): UseCreatorsReturn {
         if (cover?.kind === 'set') await api.uploadCreatorCover(creator.id, cover.file);
       } finally {
         // 画像が失敗しても、作成済みのクリエイターは画面に出す
-        await fetchCreators();
+        await refresh();
       }
       return creator;
     },
-    [fetchCreators]
+    [refresh]
   );
 
   const updateCreator = useCallback(
@@ -92,18 +104,18 @@ export function useCreators(): UseCreatorsReturn {
         if (cover?.kind === 'set') await api.uploadCreatorCover(id, cover.file);
         else if (cover?.kind === 'clear') await api.deleteCreatorCover(id);
       } finally {
-        await fetchCreators();
+        await refresh();
       }
     },
-    [fetchCreators]
+    [refresh]
   );
 
   const deleteCreator = useCallback(
     async (id: number) => {
       await api.deleteCreator(id);
-      await fetchCreators();
+      await refresh();
     },
-    [fetchCreators]
+    [refresh]
   );
 
   return {
@@ -112,6 +124,6 @@ export function useCreators(): UseCreatorsReturn {
     createCreator,
     updateCreator,
     deleteCreator,
-    refresh: fetchCreators
+    refresh
   };
 }

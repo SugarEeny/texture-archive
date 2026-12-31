@@ -36,6 +36,13 @@ describe('ApiKeyCreateDialog', () => {
     expect(screen.queryByRole('checkbox', { name: '作品の編集' })).not.toBeInTheDocument();
   });
 
+  it('発行とキャンセルは、スクロールする本文の外に置く', () => {
+    setup();
+    const body = screen.getByTestId('modal-scroll-body');
+    for (const name of ['発行する', 'キャンセル'])
+      expect(body).not.toContainElement(screen.getByRole('button', { name }));
+  });
+
   it('名前とスコープが揃うまで発行できない', async () => {
     const { user } = setup();
     const submit = screen.getByRole('button', { name: '発行する' });

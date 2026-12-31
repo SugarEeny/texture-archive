@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { PrismaClient } from '../helpers/prismaClient';
 import { asyncHandler } from '../helpers/asyncHandler';
 import { HttpError } from '../helpers/HttpError';
@@ -30,7 +30,8 @@ import type { MasterCsvPlanDto } from '../helpers/masterCsv/dto';
  *   ③ tx の中で **もう一度** plan → 指紋照合 → commit
  *
  * 認可は `writeGuard` が非 GET を既定 admin にするので追加のガードは要らない。
- * GET は role=user にも開く — 同じ情報は `GET /api/tags` から取れるので情報量は増えない。
+ * 書き出し（GET と `POST /export`）は role=user にも開く — 同じ情報は `GET /api/tags` から取れるので
+ * 情報量は増えない。`POST /export` は ID の一覧を本文で受けるための POST で、何も書かない。
  */
 
 /** 下見を通らずに取り込ませないための合図。無ければ 400（サーバ側で機械強制する） */
@@ -59,6 +60,20 @@ function readCsvBody(body: unknown): string {
   return decodeCsvBytes(new Uint8Array(body));
 }
 
+/** 選んだ行の ID。空や欠けを「全件」と読み替えない（絞ったつもりで全部出るのを防ぐ） */
+function readExportIds(raw: unknown): ReadonlySet<number> {
+  if (!Array.isArray(raw) || raw.length === 0 || !raw.every((id) => Number.isSafeInteger(id))) {
+    throw new HttpError(400, 'ids は 1 件以上の ID の配列で送ってください');
+  }
+  return new Set(raw as number[]);
+}
+
+/** 1 行目（ヘッダ）と、鍵の列が `ids` に含まれる行だけを残す。並びは変えない */
+function pickRows(kind: MasterCsvKind, rows: string[][], ids: ReadonlySet<number>): string[][] {
+  const keyIndex = kind.columns.findIndex((c) => c.role === 'key');
+  return rows.filter((row, i) => i === 0 || ids.has(Number(row[keyIndex])));
+}
+
 function toDto(plan: MasterCsvPlan, baseline: string, backupFile: string | null): MasterCsvPlanDto {
   return {
     summary: plan.summary,
@@ -67,6 +82,7 @@ function toDto(plan: MasterCsvPlan, baseline: string, backupFile: string | null)
     changedColumnCounts: plan.changedColumnCounts,
     errors: plan.errors,
     warnings: plan.warnings,
+    skipped: plan.skipped,
     ignoredColumns: plan.ignoredColumns,
     baseline,
     backupFile
@@ -76,25 +92,41 @@ function toDto(plan: MasterCsvPlan, baseline: string, backupFile: string | null)
 export function createMasterCsvRouter(db: PrismaClient, dataDir: string) {
   const router = Router();
 
+  /** `ids` があればその行だけ、無ければ全件を送る */
+  async function sendExport(
+    req: Request,
+    res: Response,
+    rawProfile: unknown,
+    ids?: ReadonlySet<number>
+  ): Promise<void> {
+    const kind = requireKind(req.params.kind as string);
+    // タグの CSV は親の名前の列から R18 タグ名が漏れる。伏せた CSV は作らず、無いものとして 404
+    if (kind.id === 'tags' && !canSeeAdultTags(requireScope(req))) {
+      throw new HttpError(404, 'その種類の CSV はありません');
+    }
+    const { bom, eol } = resolveExportProfile(rawProfile);
+    // 本文は全部組み立ててから送る。途中で例外が出たときに CSV のヘッダーを書き始めていると、
+    // エラー JSON が .csv として落ちてくる
+    const all = await kind.exportRows(db);
+    const rows = ids ? pickRows(kind, all, ids) : all;
+    const body = Buffer.from(`${bom ? BOM : ''}${formatCsv(rows, { eol })}`, 'utf8');
+    const fileName = buildTimestampedFileName(kind.filePrefix, 'csv', new Date());
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Length', String(body.byteLength));
+    res.setHeader('Content-Disposition', buildContentDisposition(fileName));
+    res.end(body);
+  }
+
   router.get(
     '/master-csv/:kind',
-    asyncHandler(async (req, res) => {
-      const kind = requireKind(req.params.kind as string);
-      // タグの CSV は親の名前の列から R18 タグ名が漏れる。伏せた CSV は作らず、無いものとして 404
-      if (kind.id === 'tags' && !canSeeAdultTags(requireScope(req))) {
-        throw new HttpError(404, 'その種類の CSV はありません');
-      }
-      const { bom, eol } = resolveExportProfile(req.query.profile);
-      // 本文は全部組み立ててから送る。途中で例外が出たときに CSV のヘッダーを書き始めていると、
-      // エラー JSON が .csv として落ちてくる
-      const rows = await kind.exportRows(db);
-      const body = Buffer.from(`${bom ? BOM : ''}${formatCsv(rows, { eol })}`, 'utf8');
-      const fileName = buildTimestampedFileName(kind.filePrefix, 'csv', new Date());
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Length', String(body.byteLength));
-      res.setHeader('Content-Disposition', buildContentDisposition(fileName));
-      res.end(body);
-    })
+    asyncHandler((req, res) => sendExport(req, res, req.query.profile))
+  );
+
+  router.post(
+    '/master-csv/:kind/export',
+    asyncHandler((req, res) =>
+      sendExport(req, res, req.body?.profile, readExportIds(req.body?.ids))
+    )
   );
 
   router.post(
@@ -169,6 +201,7 @@ export function createMasterCsvRouter(db: PrismaClient, dataDir: string) {
         userId: req.user?.id,
         username: req.user?.username,
         ...applied.summary,
+        skipped: applied.skipped.length,
         backupFile
       });
       res.json(toDto(applied, expected, backupFile));

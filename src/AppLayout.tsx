@@ -28,6 +28,7 @@ import { useMiniPlayerActive } from './hooks/useMiniPlayerState';
 import { useCloseSidebarOnNavigate } from './hooks/useCloseSidebarOnNavigate';
 import { useTouchSurface } from './hooks/useTouchSurface';
 import { useNewBadgeSetting } from './utils/newBadgeSettingStore';
+import { useTagOrderSetting } from './utils/tagOrderSettingStore';
 import { isViewerPath } from './utils/routePredicates';
 import { resolveContentsListScope } from './utils/contentsListScope';
 import { shouldShowHeaderLocation, getHeaderLayoutClass } from './utils/headerLayout';
@@ -108,8 +109,9 @@ function AppLayoutInner({ sidebarRef, headerRef }: AppLayoutInnerProps) {
 
   // スマホ（タッチ端末かつ narrow）だけ画面下端に主要ページのタブバーを出す。
   // 出ている間はヘッダーのハンバーガーを畳む（「メニュー」タブが同じ役割を持つ）
-  // 新着バッジの設定の取得を始める（カードの葉部品は読むだけで取得しない）
+  // 個人設定の取得を始める（カードやタグの候補は読むだけで取得しない）
   useNewBadgeSetting();
+  useTagOrderSetting();
   const isTouchSurface = useTouchSurface();
   const showBottomNav = shouldShowBottomNav({ isTouchSurface, isViewerView });
 

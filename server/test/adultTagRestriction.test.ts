@@ -603,6 +603,19 @@ describe('統計・マスタ CSV・ComicInfo', () => {
     expect(res.text).toContain(R18_TITLE);
   });
 
+  it('/master-csv/tags/export: 制限ユーザーには 404、見える人には 200', async () => {
+    const body = { ids: [r18.id] };
+    const res = await request(restricted).post('/api/master-csv/tags/export').send(body);
+    expect(res.status).toBe(404);
+    expect(text(res.body)).not.toContain(R18_TITLE);
+    // 閲覧だけのユーザーでも、見える範囲の書き出しは使える（何も書かない POST）
+    for (const name of VISIBLE) {
+      const ok = await request(appOf(name)).post('/api/master-csv/tags/export').send(body);
+      expect(ok.status).toBe(200);
+      expect(ok.text).toContain(R18_TITLE);
+    }
+  });
+
   it('/master-csv/tag-categories: 制限ユーザーにも 200（タグ名を含まない）', async () => {
     const res = await request(restricted).get('/api/master-csv/tag-categories');
     expect(res.status).toBe(200);

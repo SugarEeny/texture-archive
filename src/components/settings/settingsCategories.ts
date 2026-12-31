@@ -30,7 +30,8 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
     entries: [
       { id: 'look', label: '見た目' },
       { id: 'home', label: 'ホーム' },
-      { id: 'new-badge', label: '新着バッジ' }
+      { id: 'new-badge', label: '新着バッジ' },
+      { id: 'tag-order', label: 'タグ' }
     ]
   },
   {

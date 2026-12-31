@@ -15,6 +15,7 @@ import { useMasterData } from '@/contexts/useMasterData';
 import type { RoleAlias } from '@/services/api';
 import { EMPTY_TERM_MESSAGE } from './masterTermAliasesShared';
 import { includesMatch } from '@/utils/kanaMatch';
+import { MASTER_SEARCH_PLACEHOLDER, matchesRecordId } from '@/utils/masterListFilter';
 
 interface Props {
   /** プラットフォーム絞り込みは3タブ共通で保持する。タブ切り替えでも消えない */
@@ -78,7 +79,9 @@ export function MasterRoleAliasesTab({ platformId, onPlatformIdChange }: Props) 
   ];
 
   const q = search.trim();
-  const filtered = list.aliases.filter((a) => includesMatch(`${a.sourceRole} ${a.creatorType}`, q));
+  const filtered = list.aliases.filter(
+    (a) => includesMatch(`${a.sourceRole} ${a.creatorType}`, q) || matchesRecordId(a.id, q)
+  );
 
   // 失敗は throw して EntityFormDialog に入力を残させる（reset を飛ばす契約）
   const handleCreate = async (data: AliasSubmit & { platformId: number }) => {
@@ -138,6 +141,7 @@ export function MasterRoleAliasesTab({ platformId, onPlatformIdChange }: Props) 
         <MasterTableLayout
           searchValue={search}
           onSearchChange={setSearch}
+          searchPlaceholder={MASTER_SEARCH_PLACEHOLDER}
           actions={platformFilter}
           onAdd={() => setIsAddOpen(true)}
         >
@@ -186,6 +190,7 @@ export function MasterRoleAliasesTab({ platformId, onPlatformIdChange }: Props) 
           }
         }}
         title={`対応を編集（${editTarget?.platform ?? ''}）`}
+        recordId={editTarget?.id}
         fields={editFields}
         initialValues={(editTarget ?? undefined) as Record<string, unknown> | undefined}
         mapToSubmit={({ values }) => ({

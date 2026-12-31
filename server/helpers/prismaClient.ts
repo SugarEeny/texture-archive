@@ -28,11 +28,36 @@ const DEFAULT_OMIT = {
 } as const;
 
 /**
+ * better-sqlite3 に同梱の SQLite が 1 文で受け取れる変数の数。
+ * `PRAGMA compile_options` の MAX_VARIABLE_NUMBER と同じ値で、`prismaClient.test.ts` が見張る
+ */
+export const SQLITE_MAX_BIND_VALUES = 32766;
+
+/**
+ * 変数の上限を Prisma に伝えるアダプタ。
+ *
+ * 標準のアダプタは上限を申告せず、Prisma は 999 と見なす。すると分割できない読み込み
+ * （関連に `orderBy` / `take` が付くもの、`count`、`notIn` など）が約 1,000 件から P2029 で落ちる。
+ * `supportsRelationJoins` は、申告しないときの既定と同じ false
+ */
+class SqliteAdapter extends PrismaBetterSqlite3 {
+  async connect() {
+    const connection = await super.connect();
+    return Object.assign(connection, {
+      getConnectionInfo: () => ({
+        maxBindValues: SQLITE_MAX_BIND_VALUES,
+        supportsRelationJoins: false
+      })
+    });
+  }
+}
+
+/**
  * ドライバアダプタ（better-sqlite3）経由で PrismaClient を生成する。
  * url 例: `file:/abs/path/dev.db`。省略時は DATABASE_URL を使用。
  */
 export function createDb(url: string = process.env.DATABASE_URL ?? ''): PrismaClient {
-  const adapter = new PrismaBetterSqlite3({ url });
+  const adapter = new SqliteAdapter({ url });
   // omit 付きの型は PrismaClient<{ omit }> になり既存の引数型と合わないため、素の PrismaClient として返す
   // 書き込み時に照合キーを自動で埋める（生 SQL は通らないので、そちらは呼び出し側で書く）
   return new PrismaClient({ adapter, omit: DEFAULT_OMIT }).$extends({

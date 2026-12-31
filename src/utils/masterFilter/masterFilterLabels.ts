@@ -1,9 +1,31 @@
-import type { MasterFilterDef, MasterFilterValue, MasterFilterValues } from './types';
+import type {
+  MasterFilterDef,
+  MasterFilterValue,
+  MasterFilterValues,
+  MultiFilterMode,
+  MultiFilterValue
+} from './types';
 
 /** 適用中チップ1件（表示専用。UI 側はこの label をそのまま出す） */
 export interface FilterChip {
   key: string;
   label: string;
+  /** 除外のチップ（赤で出し、外すと除外だけが消える）。同じ key の含むのチップと並ぶことがある */
+  exclude?: true;
+}
+
+/** ドロワーの「適用中」のチップ1件。multi は候補ごとに分け、1 つずつ外せるようにする */
+export interface SelectedChip {
+  /** React key 用（一意） */
+  key: string;
+  /** 条件（def）の key */
+  filterKey: string;
+  label: string;
+  tone: 'default' | 'exclude' | 'missing';
+  /** ✕ ボタンの aria-label */
+  removeLabel: string;
+  /** multi の候補のときだけ。無ければ条件ごと外す */
+  option?: { id: string; mode: MultiFilterMode };
 }
 
 /** multi の候補選択肢を表示用に整形した1件 */
@@ -11,6 +33,7 @@ export interface OptionView {
   id: string;
   label: string;
   missing: boolean;
+  groupId?: string;
 }
 
 /**
@@ -25,20 +48,71 @@ export function buildFilterChips<T>(
   for (const def of defs) {
     const value = values[def.key];
     if (value === undefined || value.kind !== def.kind) continue;
+    if (def.kind === 'multi') {
+      if (value.kind === 'multi') chips.push(...buildMultiChips(def, value));
+      continue;
+    }
     chips.push({ key: def.key, label: buildChipLabel(def, value) });
   }
   return chips;
 }
 
+/** ドロワーの上に出す「適用中」のチップ。一覧の上のチップ（buildFilterChips）と違い、候補ごとに 1 件 */
+export function buildSelectedChips<T>(
+  defs: readonly MasterFilterDef<T>[],
+  values: MasterFilterValues
+): SelectedChip[] {
+  return defs.flatMap((def): SelectedChip[] => {
+    const value = values[def.key];
+    if (value === undefined || value.kind !== def.kind) return [];
+    if (def.kind !== 'multi') {
+      const label = buildChipLabel(def, value);
+      const removeLabel = `「${label}」を外す`;
+      return [{ key: def.key, filterKey: def.key, label, tone: 'default', removeLabel }];
+    }
+    if (value.kind !== 'multi') return [];
+    const chip = (id: string, mode: MultiFilterMode): SelectedChip => {
+      const option = resolveMultiLabel(def, id);
+      const label = `${def.label}${mode === 'exclude' ? ' 除外' : ''}: ${option.label}`;
+      return {
+        key: `${def.key}:${mode}:${id}`,
+        filterKey: def.key,
+        label,
+        tone: mode === 'exclude' ? 'exclude' : option.missing ? 'missing' : 'default',
+        removeLabel: `「${label}」を外す`,
+        option: { id, mode }
+      };
+    };
+    return [
+      ...value.ids.map((id) => chip(id, 'include')),
+      ...(value.excludeIds ?? []).map((id) => chip(id, 'exclude'))
+    ];
+  });
+}
+
 type MultiFilterDef<T> = Extract<MasterFilterDef<T>, { kind: 'multi' }>;
 
-function buildChipLabel<T>(def: MasterFilterDef<T>, value: MasterFilterValue): string {
+/** multi は含む・除外で最大 2 件。選んでいない側（match だけの値も）はチップにしない */
+function buildMultiChips<T>(def: MultiFilterDef<T>, value: MultiFilterValue): FilterChip[] {
+  const labelsOf = (ids: readonly string[]) => ids.map((id) => resolveMultiLabel(def, id).label);
+  const { ids, excludeIds = [], match } = value;
+  const chips: FilterChip[] = [];
+  if (ids.length > 0) {
+    const joined = labelsOf(ids).join(match === 'and' ? ' かつ ' : '・');
+    chips.push({ key: def.key, label: `${def.label}: ${joined}` });
+  }
+  if (excludeIds.length > 0) {
+    const label = `${def.label} 除外: ${labelsOf(excludeIds).join('・')}`;
+    chips.push({ key: def.key, label, exclude: true });
+  }
+  return chips;
+}
+
+function buildChipLabel<T>(
+  def: Exclude<MasterFilterDef<T>, { kind: 'multi' }>,
+  value: MasterFilterValue
+): string {
   switch (def.kind) {
-    case 'multi': {
-      if (value.kind !== 'multi') return def.label;
-      const labels = value.ids.map((id) => resolveMultiLabel(def, id).label);
-      return `${def.label}: ${labels.join('・')}`;
-    }
     case 'presence': {
       if (value.kind !== 'presence') return def.label;
       return `${def.label}${value.value === 'yes' ? 'あり' : 'なし'}`;
@@ -87,7 +161,8 @@ export function mergeSelectedOptions<T>(
   const fromOptions: OptionView[] = def.options.map((option) => ({
     id: option.id,
     label: option.label,
-    missing: false
+    missing: false,
+    groupId: option.groupId
   }));
   const extra: OptionView[] = selectedIds
     .filter((id) => !optionIds.has(id))

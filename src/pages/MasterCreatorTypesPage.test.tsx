@@ -89,10 +89,10 @@ describe('MasterCreatorTypesPage', () => {
   });
 
   // id は作成後に変更できない（サーバも body に id があれば 400）
-  it('編集ダイアログには ID 欄が無く、名前だけを送る', async () => {
+  it('編集ダイアログの ID は見るだけで（コピーできる）、名前だけを送る', async () => {
     const user = await renderPage();
     await user.click(getRowButton('彩色'));
-    expect(screen.getByText(/役割を編集/)).toHaveTextContent('colorist');
+    expect(screen.getByRole('button', { name: 'ID colorist をコピー' })).toBeInTheDocument();
     expect(screen.queryByPlaceholderText('producer')).not.toBeInTheDocument();
     const nameInput = screen.getByPlaceholderText('プロデュース');
     expect(nameInput).toHaveValue('彩色');

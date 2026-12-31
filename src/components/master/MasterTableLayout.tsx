@@ -1,4 +1,4 @@
-import { Plus, Filter, X, SlidersHorizontal } from 'lucide-react';
+import { Plus, Filter, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -11,6 +11,8 @@ interface Props {
   /** どちらも省略すると検索欄を出さない（サーバ側ページングの一覧など、題名検索を持たない画面） */
   searchValue?: string;
   onSearchChange?: (value: string) => void;
+  /** 検索欄の placeholder。未指定は「キーワードで絞り込み」 */
+  searchPlaceholder?: string;
   /** 省略すると追加ボタンを出さない（追加操作を持たない画面がヘッダーを流用するため） */
   onAdd?: () => void;
   addLabel?: string;
@@ -20,12 +22,6 @@ interface Props {
   filterControl?: React.ReactNode;
   /** 画面固有の操作（CSV 等）を挿入するスロット。絞り込みと追加の間に置く */
   actions?: React.ReactNode;
-  /** 指定するとフィルターボタンを表示する（タグページ用） */
-  onFilter?: () => void;
-  /** フィルター適用中のラベル（フィルターボタン内に表示） */
-  activeFilterLabel?: string;
-  /** activeFilterLabel を解除するハンドラ */
-  onFilterClear?: () => void;
   children: React.ReactNode;
 }
 
@@ -38,14 +34,12 @@ export function MasterTableLayout({
   count,
   searchValue = '',
   onSearchChange,
+  searchPlaceholder = 'キーワードで絞り込み',
   onAdd,
   addLabel = '追加',
   sortControl,
   filterControl,
   actions,
-  onFilter,
-  activeFilterLabel,
-  onFilterClear,
   children
 }: Props) {
   // パンくずが出る幅（AppLayout の isNarrowMode と同じ 1024px 未満）ではタイトルが重複するので見た目から外し、
@@ -64,8 +58,8 @@ export function MasterTableLayout({
     </span>
   );
   return (
-    // 横並びにするかはヘッダー自身の幅で決める（画面幅ではない）。絞り込みドロワーを開いて本文が
-    // 左へ寄ると画面幅は広いままヘッダーだけ狭くなり、タイトルが割れて追加ボタンが次の行へ落ちるため
+    // 横並びにするかはヘッダー自身の幅で決める（画面幅ではない）。サイドバーを開くと
+    // 画面幅は広いままヘッダーだけ狭くなり、タイトルが割れて追加ボタンが次の行へ落ちるため
     <div className='@container flex flex-col gap-4 h-full'>
       <div className='flex flex-col gap-3 @4xl:flex-row @4xl:items-center shrink-0'>
         {isNarrow
@@ -93,7 +87,7 @@ export function MasterTableLayout({
               <Input
                 value={searchValue}
                 onChange={(e) => onSearchChange(e.target.value)}
-                placeholder='キーワードで絞り込み'
+                placeholder={searchPlaceholder}
                 className={cn(
                   'pl-8 h-9 text-sm bg-card border-border',
                   countInSearch ? 'pr-24' : 'pr-7'
@@ -116,37 +110,6 @@ export function MasterTableLayout({
           {isNarrow && !countInSearch && countNode}
           {sortControl}
           {filterControl}
-          {onFilter && (
-            <Button
-              variant='outline'
-              size='sm'
-              aria-label='絞り込み'
-              onClick={onFilter}
-              className={cn(
-                'h-9 gap-1.5 shrink-0 border-border bg-card text-sm',
-                activeFilterLabel && 'border-muted-foreground/50'
-              )}
-            >
-              <SlidersHorizontal size={14} />
-              {activeFilterLabel ? (
-                <>
-                  <span className='text-foreground/80'>{activeFilterLabel}</span>
-                  <button
-                    aria-label='フィルター解除'
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onFilterClear?.();
-                    }}
-                    className='text-muted-foreground hover:text-foreground transition-colors ml-0.5'
-                  >
-                    <X size={12} />
-                  </button>
-                </>
-              ) : (
-                <span>絞り込み</span>
-              )}
-            </Button>
-          )}
           {actions}
           {onAdd && (
             <Button onClick={onAdd} size='sm' className='shrink-0'>

@@ -1,6 +1,8 @@
 import { useState, useMemo, useCallback } from 'react';
 import { includesMatch } from '@/utils/kanaMatch';
 import type { ParentTagEntry } from '@/components/master/TagParentPanel';
+import { useOrderedTags } from '@/hooks/useOrderedTags';
+import { useParentTags } from '@/hooks/useParentTags';
 import type { AliasChipsApi } from '@/hooks/useAliasChips';
 import type { TagImagePickApi, TagImageChange } from '@/hooks/useTagImagePick';
 import type { TagCategoryWithCount, TagDetail, TagSuggestion } from '@/services/api';
@@ -74,8 +76,13 @@ export function useTagFormState({
       .map((t) => ({ id: t.id, name: t.name, primaryParentTitle: t.primaryParentTitle }));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [parentEntries, setParentEntries] = useState<ParentTagEntry[]>(initialParents);
-  const [primaryId, setPrimaryId] = useState<number | null>(initialValues?.primaryParentId ?? null);
+  const {
+    parents: parentEntries,
+    primaryId,
+    addParent,
+    removeParent: handleRemove,
+    setPrimaryId: handleSetPrimary
+  } = useParentTags(initialParents, initialValues?.primaryParentId ?? null);
 
   const candidateCategories = useMemo(
     () => [
@@ -86,10 +93,11 @@ export function useTagFormState({
     [categories]
   );
 
+  const orderedTags = useOrderedTags(allTags);
   const suggestions: TagSuggestion[] = useMemo(() => {
     const parentIds = new Set(parentEntries.map((e) => e.id));
     const q = filterText.trim();
-    return allTags
+    return orderedTags
       .filter((t) => t.id !== initialValues?.id) // 自身を除外
       .filter((t) => !parentIds.has(t.id))
       .filter((t) =>
@@ -100,32 +108,15 @@ export function useTagFormState({
             : t.categoryId === selectedCategoryId
       )
       .filter((t) => !q || includesMatch(t.name, q));
-  }, [allTags, parentEntries, filterText, selectedCategoryId, initialValues?.id]);
+  }, [orderedTags, parentEntries, filterText, selectedCategoryId, initialValues?.id]);
 
-  const handleTagClick = useCallback((tag: TagSuggestion) => {
-    const entry: ParentTagEntry = {
-      id: tag.id,
-      name: tag.name,
-      primaryParentTitle: tag.primaryParentTitle
-    };
-    setParentEntries((prev) => {
-      if (prev.some((e) => e.id === tag.id)) return prev;
-      const next = [...prev, entry];
-      // 初めて親が追加されたとき自動的に Primary に設定
-      if (prev.length === 0) setPrimaryId(tag.id);
-      return next;
-    });
-    setFilterText('');
-  }, []);
-
-  const handleRemove = useCallback((id: number) => {
-    setParentEntries((prev) => prev.filter((e) => e.id !== id));
-    setPrimaryId((prev) => (prev === id ? null : prev));
-  }, []);
-
-  const handleSetPrimary = useCallback((id: number | null) => {
-    setPrimaryId(id);
-  }, []);
+  const handleTagClick = useCallback(
+    (tag: TagSuggestion) => {
+      addParent(tag);
+      setFilterText('');
+    },
+    [addParent]
+  );
 
   const aliasesDirty = aliases?.isDirty ?? false;
 

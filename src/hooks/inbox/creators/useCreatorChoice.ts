@@ -12,7 +12,7 @@ type ChoiceItem = Pick<
 /**
  * 詳細の最上部「マスタのクリエイター」の選択。3 つのタブが共有する。
  *
- * - 人が選ぶまでは既定（覚えた対応 → 名前一致 → 候補が 1 件ならそれ → 無し。`defaultPlanCreatorId`）。
+ * - 人が選ぶまでは既定（覚えた対応 → 名前一致 → 無し。`defaultPlanCreatorId`）。
  * - 選択は「どのクリエイターに対する選択か」を一緒に持ち、別のクリエイターでは無視する
  *   （effect で戻さない。`docs/lessons.md` の effect 内 setState の節）。
  * - `pickedCreatorId` は**人が既定と違う人を選んだときだけ**入る。決済の案を `creatorId` 付きで

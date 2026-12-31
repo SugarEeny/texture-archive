@@ -50,7 +50,7 @@ export function usePeopleListControls<
     });
   }, [merged, search, favoriteOnly]);
 
-  const { sorted, sortKey, sortDir, toggleSort } = useTableSort(
+  const { sorted, sortKey, sortDir, setSort } = useTableSort(
     filtered as unknown as Record<string, unknown>[]
   );
 
@@ -67,7 +67,7 @@ export function usePeopleListControls<
     rows: sorted as unknown as PeopleListRow<T>[],
     sortKey: sortKey as string | null,
     sortDir,
-    toggleSort,
+    setSort,
     storageKey,
     onToggleFavorite: toggle
   };

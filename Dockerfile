@@ -89,6 +89,8 @@ ENV NODE_ENV=production
 ENV PORT=7842
 ENV DATA_DIR=/app/data
 ENV DATABASE_URL=file:/app/data/texture-archive.db
+# 「NAS のフォルダから取り込む」の移行元。つながなければ、その画面につなぎ方を出すだけ
+ENV IMPORT_DIR=/import
 # 標準（TUS）アップロードの中継先。compose のサービス名 tusd（TrueNAS の画面に貼る YAML でも同じ名前にする）
 ENV TUSD_URL=http://tusd:1080
 # 動画は system ffmpeg/ffprobe を使う（musl 非対応の同梱バイナリを上書き）

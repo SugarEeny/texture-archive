@@ -15,6 +15,8 @@ interface Params {
   from: MergeCandidateEntity;
   /** 相手候補の全件。呼び出し側が With Usage 型から正規化して渡す（series は title → name） */
   candidates: MergeCandidateEntity[];
+  /** はじめに選んでおく相手。最初の描画の値だけを使う */
+  initialToId?: number;
   onPreview: (body: EntityMergeBody) => Promise<EntityMergePreview>;
   onApply: (body: EntityMergeBody) => Promise<EntityMergePreview>;
   /** 実行が成功したときだけ呼ぶ（失敗時はエラーを見せたいので閉じない） */
@@ -34,12 +36,13 @@ export function useEntityMergeDialog({
   kind,
   from,
   candidates,
+  initialToId,
   onPreview,
   onApply,
   onDone
 }: Params) {
   const [searchText, setSearchText] = useState('');
-  const [selectedToId, setSelectedToId] = useState<number | null>(null);
+  const [selectedToId, setSelectedToId] = useState<number | null>(initialToId ?? null);
   const [keepName, setKeepNameState] = useState<EntityMergeKeepName>('to');
   const [preview, setPreview] = useState<EntityMergePreview | null>(null);
   const [error, setError] = useState<string | null>(null);

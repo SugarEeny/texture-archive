@@ -53,6 +53,7 @@ describe('creator profile envelope JSON Schema の契約', () => {
     const keys = Object.keys(props().creator.properties ?? {}).sort();
     expect(keys).toEqual(
       [
+        'accounts',
         'adult',
         'category',
         'cover',

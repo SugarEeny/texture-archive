@@ -780,7 +780,7 @@ describe('決済の集計: open（未処理の案の件数）', () => {
     expect(counts).toEqual({ payments: 1, contracts: 1 });
   });
 
-  it('支払先が増えても、クリエイターの対応（覚えた対応・本名・別名）は 1 回ずつで引く', async () => {
+  it('支払先が増えても、クリエイターの対応（覚えた対応・本名・別名）を引く回数は増えない', async () => {
     for (const id of ['a', 'b', 'c', 'd', 'e'])
       await pay(id, '2026-03-01', { payeeName: `名前${id}` });
     const counts = { remembered: 0, byName: 0, byAlias: 0 };
@@ -807,7 +807,8 @@ describe('決済の集計: open（未処理の案の件数）', () => {
     } finally {
       for (const [d, saved] of originals) Object.assign(d, saved);
     }
-    expect(counts).toEqual({ remembered: 1, byName: 1, byAlias: 1 });
+    // 同じ名前の人がいないときだけ、似た名前を探すために全員の名前をもう 1 回読む
+    expect(counts).toEqual({ remembered: 1, byName: 2, byAlias: 2 });
   });
 
   it('まとめて引いても決め方は 1 件ずつと同じ（覚えた対応 / 名前で一致 / 候補 2 件は未選択 / 無し）', async () => {

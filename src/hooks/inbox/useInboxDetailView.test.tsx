@@ -55,6 +55,24 @@ describe('useInboxDetailView', () => {
   });
 
   describe('SP', () => {
+    it('moveTo は詳細を開いたまま ?id を差し替え、state を保つ（履歴は積まない）', () => {
+      mockMatchMedia(true);
+      const items: Item[] = [{ id: 1 }, { id: 2 }];
+      const { result } = renderHook(useProbe, {
+        initialProps: { items, listReady: true },
+        wrapper: wrapperFor(['/inbox'])
+      });
+      act(() => result.current.open(items[0]));
+      act(() => result.current.moveTo(items[1]));
+      expect(result.current).toMatchObject({
+        search: '?id=2',
+        selectedId: 2,
+        detailOpen: true,
+        navigationType: 'REPLACE',
+        state: { inboxDetail: true }
+      });
+    });
+
     it('open で ?id=N を PUSH し、state.inboxDetail を付ける', () => {
       mockMatchMedia(true);
       const items: Item[] = [{ id: 1 }, { id: 2 }];

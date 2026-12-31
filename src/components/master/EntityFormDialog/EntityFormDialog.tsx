@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { UnifiedModal } from '@/components/UnifiedModal';
+import { ModalScrollLayout } from '@/components/common/ModalScrollLayout';
+import { MasterDialogHeading } from '@/components/master/MasterDialogHeading';
+import { skipRecordIdOnOpen } from '@/components/master/recordIdFocus';
 import { MasterDialogFooter } from '@/components/master/MasterDialogFooter/MasterDialogFooter';
 import type { MasterDialogActions } from '@/components/master/MasterDialogFooter/types';
 import { logger } from '@/utils/logger';
@@ -13,6 +16,8 @@ interface Props<TSubmit> {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  /** 編集中のレコードの ID。渡すと見出しの右端に出て、押すとコピーできる（追加では渡さない） */
+  recordId?: string | number;
   fields: ReadonlyArray<FieldDef>;
   initialValues?: Record<string, unknown>;
   mapToSubmit: (state: FormState) => TSubmit;
@@ -23,7 +28,7 @@ interface Props<TSubmit> {
    */
   actions?: MasterDialogActions;
   /**
-   * フィールド群の直後・フッターの手前に**行いっぱい**で差し込む本文スロット。
+   * フィールド群の直後に**行いっぱい**で差し込む本文スロット。
    *
    * FieldDef DSL の値は `FieldValue = string | number | null` なので、リンク行の
    * 一覧やドメインのチップのような「配列を持つ入力」は宣言できない。そういう UI は
@@ -46,7 +51,7 @@ interface Props<TSubmit> {
    */
   slotsBeside?: Partial<Record<string, () => ReactNode>>;
   /**
-   * カードの幅。`default`（max-w-sm）か `wide`（max-w-2xl・中身が視口より高ければカード自身が縦スクロール）。
+   * カードの幅。`default`（max-w-sm）か `wide`（max-w-2xl）。
    * 他のマスタを広げるときは `size='wide'` を足すだけでよい。任意の className は受けない。
    */
   size?: 'default' | 'wide';
@@ -67,7 +72,7 @@ interface Props<TSubmit> {
    */
   extraValid?: boolean;
   /**
-   * 送信が失敗した理由。フィールドの下・ボタンの上に**行いっぱい**で出す。
+   * 送信が失敗した理由。下に残る段の、ボタンの上に**行いっぱい**で出す。
    *
    * フッターのボタンと同じ行に置いてはいけない — 「同じ対象で期間が重複する契約があります
    * （2026-01-15 〜 継続中）」のような長い文が細い列へ潰れて4行に折れる（実機で確認）。
@@ -75,17 +80,17 @@ interface Props<TSubmit> {
   error?: string | null;
 }
 
-// 選択肢を閉じるため className は受けない。wide は UnifiedModal の視口（高さ固定の flex）に
-// 対して max-h-full が効くので、はみ出す中身はカード自身がスクロールする
+// 選択肢を閉じるため className は受けない。スクロールは ModalScrollLayout の本文が持つ
 const CARD_CLASS = {
-  default: 'max-w-sm w-full p-6',
-  wide: 'w-full max-w-2xl max-h-full overflow-y-auto p-6'
+  default: 'flex max-h-full w-full max-w-sm flex-col',
+  wide: 'flex max-h-full w-full max-w-2xl flex-col'
 } as const;
 
 export function EntityFormDialog<TSubmit>({
   open,
   onOpenChange,
   title,
+  recordId,
   fields,
   initialValues,
   mapToSubmit,
@@ -124,33 +129,41 @@ export function EntityFormDialog<TSubmit>({
       closeOnBrowserBack
       open={open}
       onOpenChange={onOpenChange}
+      onOpenAutoFocus={skipRecordIdOnOpen}
       className={CARD_CLASS[size]}
     >
-      <h2 className='text-lg font-semibold mb-4'>{title}</h2>
-      <div className='@container flex flex-col gap-4'>
-        <EntityFormFields
-          fields={fields}
-          state={state}
-          initialValues={initialValues}
-          slotsAfter={slotsAfter}
-          slotsBeside={slotsBeside}
-          rows={rows}
-        />
-        {bodyExtra?.()}
-        {error && (
-          <p role='alert' className='mt-1 text-xs text-destructive'>
-            {error}
-          </p>
-        )}
-        <MasterDialogFooter
-          onCancel={close}
-          onSave={handleSubmit}
-          saveDisabled={
-            !state.isValid || !extraValid || !(state.hasChanges || extraDirty) || isSubmitting
-          }
-          actions={actions}
-        />
-      </div>
+      <ModalScrollLayout
+        footer={
+          <div className='flex flex-col gap-2'>
+            {error && (
+              <p role='alert' className='text-xs text-destructive'>
+                {error}
+              </p>
+            )}
+            <MasterDialogFooter
+              onCancel={close}
+              onSave={handleSubmit}
+              saveDisabled={
+                !state.isValid || !extraValid || !(state.hasChanges || extraDirty) || isSubmitting
+              }
+              actions={actions}
+            />
+          </div>
+        }
+      >
+        <MasterDialogHeading title={title} recordId={recordId} />
+        <div className='@container flex flex-col gap-4'>
+          <EntityFormFields
+            fields={fields}
+            state={state}
+            initialValues={initialValues}
+            slotsAfter={slotsAfter}
+            slotsBeside={slotsBeside}
+            rows={rows}
+          />
+          {bodyExtra?.()}
+        </div>
+      </ModalScrollLayout>
     </UnifiedModal>
   );
 }

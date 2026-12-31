@@ -5,6 +5,7 @@ import { DisplaySettingsPanel } from './DisplaySettingsPanel';
 import { resetDashboardsStoreForTest } from '../../utils/dashboardsStore';
 import { resetHomeSettingForTest } from '../../utils/homeSettingStore';
 import { resetNewBadgeSettingForTest } from '../../utils/newBadgeSettingStore';
+import { resetTagOrderSettingForTest } from '../../utils/tagOrderSettingStore';
 import { createMockDashboardSummary } from '../../test-utils/mockDashboard';
 import { api } from '../../services/api';
 
@@ -25,7 +26,8 @@ vi.mock('../../services/api', () => ({
     getHomeSetting: vi.fn(),
     putHomeSetting: vi.fn(),
     getNewBadgeSetting: vi.fn(),
-    putNewBadgeSetting: vi.fn()
+    putNewBadgeSetting: vi.fn(),
+    getTagOrderSetting: vi.fn()
   }
 }));
 
@@ -40,6 +42,8 @@ describe('DisplaySettingsPanel', () => {
     resetDashboardsStoreForTest();
     resetHomeSettingForTest();
     resetNewBadgeSettingForTest();
+    resetTagOrderSettingForTest();
+    mockApi.getTagOrderSetting.mockResolvedValue({ order: 'usage' });
     mockApi.getNewBadgeSetting.mockResolvedValue({
       enabled: true,
       days: 7,
@@ -56,6 +60,13 @@ describe('DisplaySettingsPanel', () => {
       render(<DisplaySettingsPanel />);
     });
     expect(screen.getByRole('heading', { name: '新着バッジ' })).toBeInTheDocument();
+  });
+
+  it('タグの並び順の節を含む', async () => {
+    await act(async () => {
+      render(<DisplaySettingsPanel />);
+    });
+    expect(screen.getByText('タグの並び順')).toBeInTheDocument();
   });
 
   it('明るさの現在値（dark→ダーク選択）と保存先の札を表示する', async () => {

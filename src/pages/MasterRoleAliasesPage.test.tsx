@@ -261,10 +261,20 @@ describe.each([
       await user.click(within(dialog()).getByRole('button', { name: '削除' }));
     }
 
-    it('行をクリックすると編集ダイアログが開く', async () => {
+    it('行をクリックすると編集ダイアログが開き、その行の ID が出る', async () => {
       const user = await open();
       await user.click(rowButton(title));
       expect(within(dialog()).getByText(/対応を編集/)).toBeInTheDocument();
+      expect(within(dialog()).getByRole('button', { name: 'ID 1 をコピー' })).toBeInTheDocument();
+    });
+
+    it('検索欄に ID を入れると、その ID の行だけが残る', async () => {
+      const user = await open();
+      const input = screen.getByPlaceholderText('キーワード・ID で絞り込み');
+      await user.type(input, '1');
+      expect(screen.getByText(title)).toBeInTheDocument();
+      await user.type(input, '2');
+      expect(screen.queryByText(title)).not.toBeInTheDocument();
     });
 
     it('一覧の行に「編集」「削除」ボタンは出ない（行が 1 つのボタン）', async () => {

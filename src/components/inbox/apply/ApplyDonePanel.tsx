@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button';
 import type { TaskSnapshot, TaskStatus } from '@/types/backgroundTasks';
+import { formatElapsed } from '@/utils/backgroundTaskLabel';
 
 interface Props {
   task: TaskSnapshot;
@@ -12,16 +13,6 @@ const EYEBROW: Partial<Record<TaskStatus, string>> = {
   failed: '失敗',
   canceled: '中断'
 };
-
-/** 経過時間。「約」を付けない（開始・終了の実測差そのものなので、ETA の推定とは違う） */
-function formatElapsed(ms: number): string {
-  if (ms < 60_000) return `${Math.round(ms / 1000)} 秒`;
-  const totalMinutes = Math.round(ms / 60_000);
-  if (totalMinutes < 60) return `${totalMinutes} 分`;
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  return minutes === 0 ? `${hours} 時間` : `${hours} 時間 ${minutes} 分`;
-}
 
 /**
  * 一括反映の完了パネル。`useApplyTask` が done/failed/cancelled のとき、

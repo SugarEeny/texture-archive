@@ -27,7 +27,7 @@ vi.mock('@/contexts/useEntitySuggestions', () => ({
 
 // 年齢区分バッジの名前解決に使う（PeopleCollection.test.tsx と同じ形）
 vi.mock('@/contexts/useMasterData', () => ({
-  useMasterData: () => ({ maturityRatings: [{ id: 'r18', name: 'R18' }] })
+  useMasterData: () => ({ refresh: async () => {}, maturityRatings: [{ id: 'r18', name: 'R18' }] })
 }));
 
 const mockApi = vi.mocked(api);

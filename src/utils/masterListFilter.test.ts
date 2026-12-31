@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matchesMasterSearch } from './masterListFilter';
+import { matchesMasterSearch, matchesRecordId } from './masterListFilter';
 
 describe('matchesMasterSearch', () => {
   it('空の検索語なら常に当たる', () => {
@@ -36,5 +36,24 @@ describe('matchesMasterSearch', () => {
     expect(matchesMasterSearch({ name: '甲出版', aliases: [], nameReading: null }, '甲')).toBe(
       true
     );
+  });
+});
+
+describe('matchesRecordId', () => {
+  it('数字だけの検索語は ID の完全一致で当たる（部分一致では当たらない）', () => {
+    expect(matchesRecordId(12, '12')).toBe(true);
+    expect(matchesRecordId(123, '12')).toBe(false);
+    expect(matchesRecordId(1, '12')).toBe(false);
+  });
+
+  it.each(['#12', 'ID 12', 'id12', 'ID: 12', ' 12 ', '１２', '＃１２'])(
+    '「%s」でも ID 12 に当たる',
+    (query) => {
+      expect(matchesRecordId(12, query)).toBe(true);
+    }
+  );
+
+  it.each(['', '#', 'ID', '第12巻', '12話', '-12', '1 2'])('「%s」は ID とみなさない', (query) => {
+    expect(matchesRecordId(12, query)).toBe(false);
   });
 });

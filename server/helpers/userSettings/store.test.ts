@@ -142,6 +142,7 @@ describe('writeUserSetting', () => {
           columns: { sp: 1, tb: 2, pc: 3 },
           width: { basis: 'min' as const, px: 280 },
           thumbnailFit: 'cover' as const,
+          thumbnailPosition: 'top' as const,
           tile: {
             mode: 'columns' as const,
             columns: { sp: 3, tb: 4, pc: 6 },
@@ -194,7 +195,8 @@ describe('writeUserSetting: key ごとの検証スキーマ', () => {
       home: defaultUserSettings.home,
       newBadge: defaultUserSettings.newBadge,
       bookmarkListPlayback: defaultUserSettings.bookmarkListPlayback,
-      sharedVisibility: defaultUserSettings.sharedVisibility
+      sharedVisibility: defaultUserSettings.sharedVisibility,
+      tagOrder: defaultUserSettings.tagOrder
     };
     for (const key of USER_SETTING_KEYS) {
       await expect(writeUserSetting(db, TEST_USER_ID, key, valid[key])).resolves.toBeUndefined();

@@ -6,11 +6,12 @@ import { MasterSortSelect } from '@/components/master/MasterSortSelect';
 import { usePeopleOverview } from '@/hooks/usePeopleOverview';
 import { usePeopleListControls } from '@/hooks/usePeopleListControls';
 import { FLUSH_PX_MASTER } from '@/utils/safeArea';
+import { countSortChoices, favoriteSortChoices, textSortChoices } from '@/utils/masterSort';
 
 const SORT_OPTIONS = [
-  { key: 'name', label: '名前順' },
-  { key: 'contentCount', label: '作品数順' },
-  { key: 'favoriteOrder', label: 'お気に入り順' }
+  ...textSortChoices('name', '名前'),
+  ...countSortChoices('contentCount', '作品'),
+  ...favoriteSortChoices
 ];
 
 export default function CreatorsPage() {
@@ -24,7 +25,7 @@ export default function CreatorsPage() {
     rows,
     sortKey,
     sortDir,
-    toggleSort,
+    setSort,
     storageKey,
     onToggleFavorite
   } = usePeopleListControls('creator', people);
@@ -47,7 +48,7 @@ export default function CreatorsPage() {
                 options={SORT_OPTIONS}
                 sortKey={sortKey}
                 sortDir={sortDir}
-                onToggle={toggleSort}
+                onChange={setSort}
               />
             }
           >

@@ -37,7 +37,7 @@ describe('PayeeCreatorSelect', () => {
     );
   });
 
-  it('未選択は「クリエイターを選ぶ」、候補が 2 件以上なら「選んでください」', () => {
+  it('未選択は「クリエイターを選ぶ」、候補があれば「選んでください」', () => {
     const { unmount } = render(
       <PayeeCreatorSelect selected={null} candidates={[]} creators={[]} onSelect={vi.fn()} />
     );
@@ -52,6 +52,25 @@ describe('PayeeCreatorSelect', () => {
       />
     );
     expect(screen.getByRole('combobox')).toHaveTextContent('選んでください');
+  });
+
+  it('名前以外の候補は、その理由を出す', async () => {
+    const base = { distinguishingText: null };
+    const { user } = setup({
+      candidates: [
+        { ...base, id: 1, name: 'A', via: 'account' },
+        { ...base, id: 2, name: 'B', via: 'link' },
+        { ...base, id: 3, name: 'C', via: 'announcement' },
+        { ...base, id: 4, name: 'D', via: 'at' }
+      ]
+    });
+    await user.click(screen.getByRole('combobox'));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Aプロフィールにリンク',
+      'B同じリンク',
+      'C告知を除いて一致',
+      'D「@」の前が一致'
+    ]);
   });
 
   it('開くと候補に「本名で一致 / 別名で一致」のタグが付き、押すと onSelect(id)', async () => {

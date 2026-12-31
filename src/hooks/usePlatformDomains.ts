@@ -5,7 +5,9 @@ import {
   isSameDomains,
   isValidPendingDomain,
   normalizeDomainChip,
-  removeDomainChip
+  removeDomainChip,
+  widenDomains,
+  widerDomains
 } from '@/utils/platformDomains';
 
 export interface PlatformDomainsApi {
@@ -16,6 +18,10 @@ export interface PlatformDomainsApi {
   /** 入力欄の文字列をチップへ確定させる（Enter） */
   addPending: () => void;
   removeDomain: (domain: string) => void;
+  /** 登録を広げる案（`creator.example.net` に対する `example.net`） */
+  widerDomains: string[];
+  /** 案を採り、含まれる登録と置き換える */
+  widenTo: (domain: string) => void;
   /** フィールドが未変更でも保存できるようにするための dirty（`extraDirty` へ） */
   isDirty: boolean;
   /** 解釈できない入力が残っているあいだは保存を止める（`extraValid` へ） */
@@ -53,6 +59,8 @@ export function usePlatformDomains(initial?: string[]): PlatformDomainsApi {
       setPending('');
     },
     removeDomain: (domain: string) => setDomains(removeDomainChip(domains, domain)),
+    widerDomains: widerDomains(domains),
+    widenTo: (domain: string) => setDomains(widenDomains(domains, domain)),
     isDirty,
     isValid: isValidPendingDomain(pending),
     submitDomains: isDirty ? committed : undefined,

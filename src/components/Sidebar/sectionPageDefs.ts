@@ -11,6 +11,7 @@ import {
   NotebookText,
   CreditCard,
   FolderTree,
+  FolderInput,
   Scissors,
   Contact,
   ArrowRightLeft,
@@ -65,7 +66,9 @@ export const SECTION_PAGES: Partial<Record<SidebarSectionId, readonly SectionPag
   inbox: [
     prefix('作品', FileText, '/inbox', true),
     prefix('クリエイター', Users, '/inbox/creators', true),
-    prefix('パブリッシャー', Building2, '/inbox/publishers', true)
+    prefix('パブリッシャー', Building2, '/inbox/publishers', true),
+    prefix('タグ', Tag, '/inbox/tags', true),
+    prefix('フォルダインポート', FolderInput, '/inbox/folders', true)
   ],
   add: [
     exact('買い切り', ShoppingCart, '/contents/add/purchase', true),

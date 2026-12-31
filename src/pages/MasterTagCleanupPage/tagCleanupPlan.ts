@@ -63,7 +63,7 @@ export function resolveTarget(name: string, index: Map<string, number>): Cleanup
  * 括弧を含むタグを検出して分割先の初期値を付ける。
  *
  * **判定は生の `name`（DB の title）に対して行う**。`formatTagName()` の出力
- * （`制服 (佐藤太郎)`）に `suggestSplit` を当てると、親を持つタグが全て候補に化ける。
+ * （`制服 (佐藤太郎)`）に `suggestSplit` を当てると、同名のタグが候補に化ける。
  */
 export function buildCandidates(tags: readonly TagDetail[]): CleanupCandidate[] {
   const index = buildNameIndex(tags);
@@ -105,6 +105,19 @@ export function collectMissingNames(rows: readonly CleanupRow[]): string[] {
 }
 
 /**
+ * 新しく作る名前のうち、衣装（括弧の中）のもの。元の名前を別名に残さないので、衣装のカテゴリーに
+ * しておかないと、同じ表記がまた届いたときに自動で分かれない。
+ * 自動で分かれない形（括弧が 2 組以上）と、ほかの行でキャラとして作る名前は含めない。
+ */
+export function collectCostumeNames(rows: readonly CleanupRow[]): ReadonlySet<string> {
+  const missing = new Set(collectMissingNames(rows).map(nameKey));
+  const splits = rows.map((row) => suggestSplit(nameKey(row.tag.name)));
+  const bases = new Set(splits.map((split) => split?.base));
+  const costumes = splits.flatMap((split) => (split?.inner.length === 1 ? split.inner : []));
+  return new Set(costumes.filter((name) => missing.has(name) && !bases.has(name)));
+}
+
+/**
  * 選択行を API の写像へ変換する。`idByName` には「適用直前に作成したタグ」の
  * 名前 → id を渡す（既に id を持つ分割先はそのまま使う）。
  *
@@ -127,9 +140,10 @@ export function buildOps(
       toTagIds.push(id);
     }
     if (toTagIds.length === 0) continue;
-    // 旧名（`佐藤太郎(制服)`）で検索しても辿れるよう、元のタグ名は別名として残す。
+    // 統合なら、旧名で検索しても辿れるよう元のタグ名を別名として残す。分割した先（`制服` など）には
+    // 関係の無い名前になるので残さない（また届いたときは server/helpers/autoSplitTags.ts が分ける）。
     // 主たる引き継ぎ先は指定しない = サーバーが toTagIds[0]（= 括弧の外）を使う
-    ops.push({ fromTagId: row.tag.id, toTagIds, keepAlias: true });
+    ops.push({ fromTagId: row.tag.id, toTagIds, keepAlias: toTagIds.length < 2 });
   }
   return ops;
 }

@@ -3,6 +3,7 @@ import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { FilterSegment } from '../../master/filter/FilterSegment';
 import { TagCategoryBrowser } from '../../common/TagCategoryBrowser';
+import { useOrderedTags } from '../../../hooks/useOrderedTags';
 import type { TagSuggestion, TagCategory } from '../../../services/api';
 import type { FilterState } from '../../../types/ui';
 
@@ -35,9 +36,10 @@ export function FilterTagSection({
   const includeSet = useMemo(() => new Set(includeTags), [includeTags]);
   const excludeSet = useMemo(() => new Set(excludeTags), [excludeTags]);
 
+  const orderedTags = useOrderedTags(allTags);
   const filteredTags = useMemo(
     () =>
-      allTags.filter((t) => {
+      orderedTags.filter((t) => {
         const matchesCategory =
           selectedCategoryId === undefined
             ? true
@@ -47,7 +49,7 @@ export function FilterTagSection({
         const matchesSearch = !tagSearch.trim() || t.name.includes(tagSearch.trim());
         return matchesCategory && matchesSearch;
       }),
-    [allTags, selectedCategoryId, tagSearch]
+    [orderedTags, selectedCategoryId, tagSearch]
   );
 
   const handleModeChange = useCallback((value: string | null) => {

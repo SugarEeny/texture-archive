@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { useOrderedTags } from '@/hooks/useOrderedTags';
 import { includesMatch } from '@/utils/kanaMatch';
 import type {
   TagCategoryWithCount,
@@ -43,7 +44,10 @@ export function useTagRemapDialog({
 }: Params) {
   const [targets, setTargets] = useState<RemapTargetEntry[]>([]);
   const [primaryId, setPrimaryId] = useState<number | null>(null);
-  const [keepAlias, setKeepAlias] = useState(true);
+  /** null は、まだ自分で選んでいない */
+  const [chosenKeepAlias, setKeepAlias] = useState<boolean | null>(null);
+  // 統合なら元の名前は同じものの別の呼び名。分割した先（衣装など）には関係の無い名前になる
+  const keepAlias = chosenKeepAlias ?? targets.length < 2;
   const [filterText, setFilterText] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null | undefined>(
     undefined
@@ -110,10 +114,11 @@ export function useTagRemapDialog({
     [categories]
   );
 
+  const orderedTags = useOrderedTags(allTags);
   const suggestions: TagSuggestion[] = useMemo(() => {
     const chosen = new Set(targets.map((t) => t.id));
     const q = filterText.trim();
-    return allTags
+    return orderedTags
       .filter((t) => t.id !== fromTag.id) // 自己統合はサーバーが 400 で弾く
       .filter((t) => !chosen.has(t.id))
       .filter((t) =>
@@ -124,7 +129,7 @@ export function useTagRemapDialog({
             : t.categoryId === selectedCategoryId
       )
       .filter((t) => !q || includesMatch(t.name, q));
-  }, [allTags, fromTag.id, targets, filterText, selectedCategoryId]);
+  }, [orderedTags, fromTag.id, targets, filterText, selectedCategoryId]);
 
   const op: TagRemapOp | null = useMemo(() => {
     if (targets.length === 0) return null;

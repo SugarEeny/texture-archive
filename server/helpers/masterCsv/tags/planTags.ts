@@ -4,8 +4,9 @@ import { MASTER_CSV_LIMITS, type MasterCsvRowError } from '../dto';
 import { toCsvRecords, type MasterCsvRow } from '../csvRecords';
 import { buildPlan, type PlanEntry } from '../planBuilder';
 import type { MasterCsvDb, MasterCsvPlan } from '../kind';
-import { TAG_CSV_COLUMNS, tagToCells } from './columns';
+import { TAG_CSV_COLUMNS, parentRefs, tagToCells } from './columns';
 import { parseTagRow, type TagDraft } from './parseTagRow';
+import { skipRegisteredTags } from './skipRegistered';
 import { validateTagBatch } from './validateTagBatch';
 import { commitTags } from './commitTags';
 import { loadTagSnapshot, type TagSnapshot, type TagSnapshotRow } from './snapshot';
@@ -109,7 +110,7 @@ export async function planTags(db: MasterCsvDb, csv: string): Promise<MasterCsvP
 
   const errors: MasterCsvRowError[] = [...rowErrors];
   const warnings: MasterCsvRowError[] = [];
-  const drafts: TagDraft[] = [];
+  const parsedDrafts: TagDraft[] = [];
   const unknownCategories: { line: number; name: string }[] = [];
   const seenIds = new Map<number, number>();
   const touchedIds: number[] = [];
@@ -129,7 +130,7 @@ export async function planTags(db: MasterCsvDb, csv: string): Promise<MasterCsvP
         errors.push({
           line: row.line,
           column: 'id',
-          message: `id ${id} が複数の行にあります（${firstLine}行目と${row.line}行目）`
+          message: `id ${id}（${snapshot.byId.get(id)?.title ?? ''}）が複数の行にあります（${firstLine}行目と${row.line}行目）`
         });
         continue;
       }
@@ -138,9 +139,15 @@ export async function planTags(db: MasterCsvDb, csv: string): Promise<MasterCsvP
       const existing = snapshot.byId.get(id);
       if (existing) warnings.push(...readonlyWarnings(row, existing, snapshot));
     }
-    drafts.push(result.draft);
+    parsedDrafts.push(result.draft);
   }
-  errors.push(...collapseUnknownCategories(unknownCategories));
+  const { kept: drafts, skipped } = skipRegisteredTags(snapshot, parsedDrafts);
+  // 飛ばす行のカテゴリーは使わないので、無くても止めない
+  const skippedLines = new Set(skipped.map((s) => s.line));
+  errors.push(
+    ...collapseUnknownCategories(unknownCategories.filter((c) => !skippedLines.has(c.line)))
+  );
+  const involvedIds = [...new Set([...touchedIds, ...skipped.map((s) => s.existing.id)])];
 
   const batch = validateTagBatch(snapshot, drafts);
   errors.push(...batch.errors);
@@ -160,16 +167,18 @@ export async function planTags(db: MasterCsvDb, csv: string): Promise<MasterCsvP
     };
   });
   const built = buildPlan(entries, TAG_CSV_COLUMNS, {
-    untouched: snapshot.rows.length - touchedIds.length,
-    maxDiffRows: MASTER_CSV_LIMITS.maxDiffRows
+    untouched: snapshot.rows.length - involvedIds.length,
+    maxDiffRows: MASTER_CSV_LIMITS.maxDiffRows,
+    refsOf: (field) => parentRefs(field, snapshot, finalSnapshot)
   });
 
   return {
     ...built,
     errors,
     warnings,
+    skipped,
     ignoredColumns,
-    touchedIds,
+    touchedIds: involvedIds,
     commit: (tx) => commitTags(tx, drafts, snapshot)
   };
 }

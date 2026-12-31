@@ -8,6 +8,8 @@ interface Props {
   onBack: () => void;
   /** 削除不可の状態（例: 作品ファイル受信中）では呼び出し側が null を渡し、ボタンごと隠す */
   onDelete: (() => void) | null;
+  /** 読み上げ用の名前。既定は採録の詳細 */
+  label?: string;
   children: ReactNode;
 }
 
@@ -20,7 +22,7 @@ interface Props {
  * 削除の確認などのダイアログの中）は反応しない。ダイアログも document で Esc を受けるので、ここで
  * 区別しないとダイアログと詳細が一緒に閉じる
  */
-export function CollectedDetailScreen({ onBack, onDelete, children }: Props) {
+export function CollectedDetailScreen({ onBack, onDelete, label = '採録の詳細', children }: Props) {
   const sectionRef = useRef<HTMLElement>(null);
   const handleKeyDown = useEffectEvent((e: KeyboardEvent) => {
     if (e.key !== 'Escape' || e.isComposing) return;
@@ -39,7 +41,7 @@ export function CollectedDetailScreen({ onBack, onDelete, children }: Props) {
   return (
     <section
       ref={sectionRef}
-      aria-label='採録の詳細'
+      aria-label={label}
       className='absolute inset-0 z-10 flex flex-col bg-background'
     >
       <div className='flex h-13 shrink-0 items-center gap-2 border-b border-border px-3'>

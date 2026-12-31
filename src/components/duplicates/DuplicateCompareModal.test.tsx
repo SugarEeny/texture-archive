@@ -148,6 +148,18 @@ describe('下見のゲート', () => {
     expect(screen.getByTestId('duplicate-preview-summary')).toHaveTextContent('2.0 KB');
   });
 
+  it('ボタンはスクロールする本文の外に残り、下見の件数は見える位置まで動かす', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    await renderModal();
+    await userEvent.click(previewButton());
+    const summary = await screen.findByTestId('duplicate-preview-summary');
+    expect(scroll.mock.instances).toContain(summary);
+    const body = screen.getByTestId('modal-scroll-body');
+    expect(body).toContainElement(summary);
+    expect(body).not.toContainElement(applyButton());
+    scroll.mockRestore();
+  });
+
   // 見た件数と実行内容がずれるのが最悪なので、選択を変えたら下見をやり直させる
   it('下見のあと残す側を変えると実行できなくなる', async () => {
     await renderModal();

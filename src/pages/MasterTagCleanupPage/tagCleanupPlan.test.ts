@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   buildCandidates,
   buildOps,
+  collectCostumeNames,
   collectMissingNames,
   totalTrashed,
   totalUsage,
@@ -85,8 +86,40 @@ describe('collectMissingNames', () => {
   });
 });
 
+describe('collectCostumeNames', () => {
+  const missing = (name: string) => ({ id: null, name });
+
+  it('括弧の中から新しく作る名前だけを集める', () => {
+    const names = collectCostumeNames([
+      row(1, '佐藤太郎(制服)', [missing('佐藤太郎'), missing('制服')]),
+      row(2, '鈴木花子(制服)', [{ id: 5, name: '鈴木花子' }, missing('制服')]),
+      row(3, '鈴木花子(水着)', [
+        { id: 5, name: '鈴木花子' },
+        { id: 6, name: '水着' }
+      ])
+    ]);
+    expect([...names]).toEqual(['制服']);
+  });
+
+  it('自動で分かれない形（括弧が 2 組）と、行で足した名前は集めない', () => {
+    const names = collectCostumeNames([
+      row(1, '太郎(作品A)(制服)', [missing('太郎'), missing('作品A'), missing('制服')]),
+      row(2, '花子(制服B)', [missing('花子'), missing('足した名前')])
+    ]);
+    expect([...names]).toEqual([]);
+  });
+
+  it('ほかの行でキャラとして作る名前は集めない', () => {
+    const names = collectCostumeNames([
+      row(1, '太郎(花子)', [missing('太郎'), missing('花子')]),
+      row(2, '花子(制服)', [missing('花子'), missing('制服')])
+    ]);
+    expect([...names]).toEqual(['制服']);
+  });
+});
+
 describe('buildOps', () => {
-  it('行ごとに1つの写像を作る', () => {
+  it('行ごとに1つの写像を作る。分割した先には元のタグ名を別名として残さない', () => {
     const ops = buildOps(
       [
         row(1, '佐藤太郎(制服)', [
@@ -96,10 +129,10 @@ describe('buildOps', () => {
       ],
       new Map([['制服', 99]])
     );
-    expect(ops).toEqual([{ fromTagId: 1, toTagIds: [2, 99], keepAlias: true }]);
+    expect(ops).toEqual([{ fromTagId: 1, toTagIds: [2, 99], keepAlias: false }]);
   });
 
-  it('元タグ自身を指す分割先は落とす（サーバーが 400 で弾くため）', () => {
+  it('元タグ自身を指す分割先は落とす（サーバーが 400 で弾くため）。1 つだけなら統合なので別名を残す', () => {
     const ops = buildOps(
       [
         row(1, '佐藤太郎(制服)', [

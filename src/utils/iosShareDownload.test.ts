@@ -195,6 +195,30 @@ describe('copyTextFallback', () => {
     expect(seen).toEqual({ readOnly: false, editable: 'true', selected: 'https://example.test/a' });
   });
 
+  // ダイアログの中ではフォーカスが閉じ込められて選択が成立せず、何も写らないまま true が返っていた。
+  // 選択に頼らず、copy イベントで値を直接渡す
+  it('copy イベントに値を直接渡し、終わったら聞くのをやめる', () => {
+    const setData = vi.fn();
+    const fireCopy = () => {
+      const event = new Event('copy', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', { value: { setData } });
+      document.body.dispatchEvent(event);
+      return event;
+    };
+    let fired: Event | null = null;
+    document.execCommand = vi.fn().mockImplementation(() => {
+      fired = fireCopy();
+      return true;
+    });
+    expect(copyTextFallback('abc')).toBe(true);
+    expect(setData).toHaveBeenCalledExactlyOnceWith('text/plain', 'abc');
+    expect(fired!.defaultPrevented).toBe(true);
+
+    // ふつうのコピー（利用者の ⌘C）は横取りしない
+    expect(fireCopy().defaultPrevented).toBe(false);
+    expect(setData).toHaveBeenCalledTimes(1);
+  });
+
   it('execCommand が失敗したら false（投げない）', () => {
     document.execCommand = vi.fn().mockImplementation(() => {
       throw new Error('x');

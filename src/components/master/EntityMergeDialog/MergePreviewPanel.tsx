@@ -9,6 +9,7 @@ import {
   mergeLinksLine,
   mergePlansLine
 } from '@/utils/entityMerge';
+import { useRevealOnChange } from '@/hooks/useRevealOnChange';
 import type { useEntityMergeDialog } from '@/hooks/useEntityMergeDialog';
 
 type Props = Pick<ReturnType<typeof useEntityMergeDialog>, 'kind' | 'preview'>;
@@ -21,12 +22,13 @@ type Props = Pick<ReturnType<typeof useEntityMergeDialog>, 'kind' | 'preview'>;
  * plans）ではその行を出さない。409 等のエラー文言はここでは出さない（呼び出し側の役割）。
  */
 export function MergePreviewPanel({ kind, preview }: Props) {
+  const ref = useRevealOnChange<HTMLDivElement>(preview);
   if (preview === null) return null;
 
   const { counts } = preview;
 
   return (
-    <div className='space-y-1 rounded-lg border border-border bg-muted p-3 text-sm'>
+    <div ref={ref} className='space-y-1 rounded-lg border border-border bg-muted p-3 text-sm'>
       <p>{MERGE_KIND_TEXT[kind].contentsLine(counts.contents)}</p>
       {counts.favorites !== undefined && <p>{mergeFavoritesLine(counts.favorites)}</p>}
       {counts.contracts !== undefined && <p>{mergeContractsLine(counts.contracts)}</p>}

@@ -13,6 +13,7 @@ vi.mock('@/utils/triggerBlobDownload', () => ({ triggerBlobDownload: vi.fn() }))
 
 import { api } from '@/services/api';
 import { MasterCsvDialog } from './MasterCsvDialog';
+import type { MasterCsvSelection } from './MasterCsvExportSection';
 import type { MasterCsvPlanDto } from '@/types/masterCsv';
 
 const mockPreview = vi.mocked(api.previewMasterCsvImport);
@@ -29,6 +30,7 @@ function planOf(over: Partial<MasterCsvPlanDto> = {}): MasterCsvPlanDto {
     changedColumnCounts: { title: 1 },
     errors: [],
     warnings: [],
+    skipped: [],
     ignoredColumns: [],
     baseline: 'base-1',
     backupFile: null,
@@ -36,8 +38,16 @@ function planOf(over: Partial<MasterCsvPlanDto> = {}): MasterCsvPlanDto {
   };
 }
 
-function renderDialog(canImport = true) {
-  return render(<MasterCsvDialog open onOpenChange={vi.fn()} kind='tags' canImport={canImport} />);
+function renderDialog(canImport = true, selection?: MasterCsvSelection) {
+  return render(
+    <MasterCsvDialog
+      open
+      onOpenChange={vi.fn()}
+      kind='tags'
+      canImport={canImport}
+      selection={selection}
+    />
+  );
 }
 
 const csvFile = () => new File(['id,title'], 'tags.csv', { type: 'text/csv' });
@@ -66,7 +76,36 @@ describe('MasterCsvDialog', () => {
     renderDialog();
     await userEvent.click(screen.getByLabelText('その他ツール用（BOM なし・LF）'));
     await userEvent.click(screen.getByRole('button', { name: /書き出す$/ }));
-    await waitFor(() => expect(mockDownload).toHaveBeenCalledWith('tags', 'plain'));
+    await waitFor(() => expect(mockDownload).toHaveBeenCalledWith('tags', 'plain', undefined));
+  });
+
+  it('絞り込んでいなければ範囲の選択肢を出さず、全件を書き出す', () => {
+    renderDialog();
+    expect(screen.queryByRole('radiogroup', { name: '書き出す範囲' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '全タグを書き出す' })).toBeInTheDocument();
+  });
+
+  it('絞り込み中は、その行だけの書き出しが最初から選ばれる', async () => {
+    mockDownload.mockResolvedValue({ blob: new Blob(['x']), filename: 'ta-tags.csv' });
+    renderDialog(true, { ids: [3, 5], total: 48 });
+    expect(screen.getByRole('radio', { name: '絞り込み中のタグ（2件）' })).toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: '絞り込み中の 2件を書き出す' }));
+    await waitFor(() => expect(mockDownload).toHaveBeenCalledWith('tags', 'excel', [3, 5]));
+  });
+
+  it('絞り込み中でも、すべてを選べば全件を書き出す', async () => {
+    mockDownload.mockResolvedValue({ blob: new Blob(['x']), filename: 'ta-tags.csv' });
+    renderDialog(true, { ids: [3, 5], total: 48 });
+    await userEvent.click(screen.getByRole('radio', { name: 'すべてのタグ（48件）' }));
+    await userEvent.click(screen.getByRole('button', { name: '全タグを書き出す' }));
+    await waitFor(() => expect(mockDownload).toHaveBeenCalledWith('tags', 'excel', undefined));
+  });
+
+  it('絞り込みの結果が 0 件なら押せない。すべてに切り替えれば押せる', async () => {
+    renderDialog(true, { ids: [], total: 48 });
+    expect(screen.getByRole('button', { name: '絞り込み中の 0件を書き出す' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('radio', { name: 'すべてのタグ（48件）' }));
+    expect(screen.getByRole('button', { name: '全タグを書き出す' })).toBeEnabled();
   });
 
   it('下見の前は取り込みボタンを押せない', async () => {
@@ -92,6 +131,13 @@ describe('MasterCsvDialog', () => {
     expect(input.value).toBe('');
     await userEvent.upload(input, csvFile());
     expect(screen.getAllByText('tags.csv')).toHaveLength(1);
+  });
+
+  it('「閉じる」はスクロールする本文の外に置く', () => {
+    renderDialog();
+    expect(screen.getByTestId('modal-scroll-body')).not.toContainElement(
+      screen.getByRole('button', { name: '閉じる' })
+    );
   });
 
   it('エラーがあれば取り込めないまま全件見せる', async () => {

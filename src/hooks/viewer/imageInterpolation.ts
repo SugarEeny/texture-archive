@@ -41,7 +41,7 @@ export interface InterpolationResolution {
   mode: ImageInterpolation;
   /** 一致したルール。既定値を使った場合は null */
   rule: ImageInterpolationRule | null;
-  /** 一致した作品側のタグ。表示名の整形（formatTagName）は呼び出し側が行う */
+  /** 一致した作品側のタグ。表示名の整形（useTagLabel）は呼び出し側が行う */
   tag: InterpolationTag | null;
 }
 

@@ -47,6 +47,9 @@ import { inboxPaymentsApi, type InboxPaymentsApi } from './api/inboxPaymentsApi'
 import { inboxPlansApi, type InboxPlansApi } from './api/inboxPlansApi';
 import { inboxCreatorsApi, type InboxCreatorsApi } from './api/inboxCreatorsApi';
 import { inboxPublishersApi, type InboxPublishersApi } from './api/inboxPublishersApi';
+import { inboxSameCreatorsApi, type InboxSameCreatorsApi } from './api/inboxSameCreatorsApi';
+import { inboxTagsApi, type InboxTagsApi } from './api/inboxTagsApi';
+import { folderImportApi, type FolderImportApi } from './api/folderImportApi';
 import { roleAliasApi, type RoleAliasApi } from './api/roleAliasApi';
 import { creatorTypeApi, type CreatorTypeApi } from './api/creatorTypeApi';
 import { termAliasApi, type TermAliasApi } from './api/termAliasApi';
@@ -95,6 +98,9 @@ export type Api = ContentsApi &
   InboxPlansApi &
   InboxCreatorsApi &
   InboxPublishersApi &
+  InboxSameCreatorsApi &
+  InboxTagsApi &
+  FolderImportApi &
   RoleAliasApi &
   CreatorTypeApi &
   TermAliasApi;
@@ -144,6 +150,9 @@ export const api: Api = {
   ...inboxPlansApi,
   ...inboxCreatorsApi,
   ...inboxPublishersApi,
+  ...inboxSameCreatorsApi,
+  ...inboxTagsApi,
+  ...folderImportApi,
   ...roleAliasApi,
   ...creatorTypeApi,
   ...termAliasApi
@@ -157,7 +166,7 @@ export { StatsForbiddenError, isStatsForbiddenError } from './api/statsApi';
 export type { ManagedUser, CreateUserInput, UpdateUserInput } from './api/usersApi';
 export type { ContentListPatch } from './api/contentListsApi';
 export type { PlayQueueResponse } from './api/playQueueApi';
-export type { CreateTagInput, UpdateTagInput } from './api/tagsApi';
+export type { CreateTagInput, TagCategoryInput, UpdateTagInput } from './api/tagsApi';
 export type {
   TagRemapOp,
   TagRemapPreview,

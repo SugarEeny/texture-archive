@@ -22,6 +22,19 @@ export const ALIAS_MAX_LENGTH = 100;
 /** 1 レコードが持てる別名の件数上限（実装計画 ユーザー確定事項 6） */
 export const ALIAS_MAX_COUNT = 50;
 
+/**
+ * 別名を一緒に読むときの指定。並びは `aliasNamesOf` でそろえる。
+ *
+ * **ここに `orderBy` を付けない。** 付けると Prisma が関連の読み出しを分割しなくなり、
+ * 親の件数が変数の上限（`SQLITE_MAX_BIND_VALUES`）に縛られる。
+ */
+export const ALIAS_SELECT = { aliases: { select: { name: true } } } as const;
+
+/** 読んだ別名を、名前順の配列にする */
+export function aliasNamesOf(entity: { aliases: readonly { name: string }[] }): string[] {
+  return entity.aliases.map((a) => a.name).sort();
+}
+
 const aliasItemSchema = z
   .string({ message: '別名は文字列で指定してください' })
   .trim()

@@ -194,7 +194,7 @@ describe('GET /api/inbox/collected/:id/resolved — 形', () => {
     expect(res.body.resolved).toEqual({
       creators: [{ name: '山田', sourceRole: '原作', roleId: 'author', creatorId: null }],
       primaryCreator: null,
-      tags: [{ name: '連載', tagIds: [] }],
+      tags: [{ name: '連載', tagIds: [], tagTitles: [] }],
       publisher: null,
       series: null,
       workFormat: null,

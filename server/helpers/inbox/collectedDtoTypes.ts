@@ -172,6 +172,8 @@ export interface CollectedResolvedCreator {
   roleId: string | null;
   /** 同名がちょうど 1 件のときだけ。null は「id 無しで名前だけ渡す」 */
   creatorId: number | null;
+  /** 保存に使う名前。サイトの表記と違うとき（末尾の告知を除いた・告知違いで引けた）だけ */
+  creatorName?: string;
 }
 
 /** `GET /inbox/collected/:id/resolved` の応答。サーバは引くだけで何も書かない */
@@ -187,11 +189,14 @@ export interface CollectedResolved {
       creatorId: number | null;
       /** サイト上の ID の対応表で決まったときだけ 'externalId'（名前で引いたときは無い） */
       matchedBy?: 'externalId';
-      /** ID で決まったときのマスタ上の名前。フォームの作者欄にはこれが入る（表示 = 保存） */
+      /** マスタ上の名前か、末尾の告知を除いた名前。サイトの表記と違うときに、作者欄へこれを入れる */
       creatorName?: string;
     } | null;
-    /** payload.tagNames と同順。別名が複数 id を指すなら全部、未登録は [] */
-    tags: { name: string; tagIds: number[] }[];
+    /**
+     * payload.tagNames と同順。別名が複数 id を指すなら全部、未登録は []。
+     * tagTitles は tagIds と同順の、マスタ上の（本来の）名前
+     */
+    tags: { name: string; tagIds: number[]; tagTitles: string[] }[];
     publisher: {
       name: string;
       id: number | null;

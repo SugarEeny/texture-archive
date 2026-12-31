@@ -87,6 +87,8 @@ describe('createWriteGuard', () => {
     ['PUT', '/settings/bookmark-list-playback'],
     // 他のユーザーの共有を表示するかの個人設定。無いと role=user が自分の設定を変えられない
     ['PUT', '/settings/shared-visibility'],
+    // タグの並び順の個人設定。無いと role=user が自分の設定を変えられない
+    ['PUT', '/settings/tag-order'],
     // ダッシュボードは個人の飾り棚。無いと role=user が自分の盤すら保存できない
     ['POST', '/dashboards'],
     ['PUT', '/dashboards/clx0000000000000000000000'],
@@ -247,6 +249,13 @@ describe('isUserWritablePath', () => {
     expect(isUserWritablePath('PUT', '/settings/shared-visibility/extra')).toBe(false);
   });
 
+  it('タグの並び順の設定は PUT だけを user に許す', () => {
+    expect(isUserWritablePath('PUT', '/settings/tag-order')).toBe(true);
+    expect(isUserWritablePath('POST', '/settings/tag-order')).toBe(false);
+    expect(isUserWritablePath('DELETE', '/settings/tag-order')).toBe(false);
+    expect(isUserWritablePath('PUT', '/settings/tag-order/extra')).toBe(false);
+  });
+
   it('ブックマークリストの連続再生の設定は PUT だけを user に許す', () => {
     expect(isUserWritablePath('PUT', '/settings/bookmark-list-playback')).toBe(true);
     expect(isUserWritablePath('POST', '/settings/bookmark-list-playback')).toBe(false);
@@ -273,5 +282,15 @@ describe('isUserWritablePath — 採録は user に開かない', () => {
     expect(isUserWritablePath('POST', '/inbox/collected/12/materialize')).toBe(false);
     expect(isUserWritablePath('POST', '/inbox/anything')).toBe(false);
     expect(isUserWritablePath('PUT', '/inbox/collected')).toBe(false);
+  });
+});
+
+describe('マスタ CSV', () => {
+  it('選んだ行の書き出しは user にも許し、下見・取り込みは許さない', () => {
+    // 書き出しは ID を本文で渡すための POST で、何も書かない
+    expect(isUserWritablePath('POST', '/master-csv/tags/export')).toBe(true);
+    expect(isUserWritablePath('POST', '/master-csv/tag-categories/export')).toBe(true);
+    expect(isUserWritablePath('POST', '/master-csv/tags/preview')).toBe(false);
+    expect(isUserWritablePath('POST', '/master-csv/tags/import')).toBe(false);
   });
 });

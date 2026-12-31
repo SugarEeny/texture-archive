@@ -71,7 +71,9 @@ describe('ViewerInterpolationSection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(api.getAllTags).mockResolvedValue(TAGS);
-    vi.mocked(api.getTagCategories).mockResolvedValue([{ id: 1, name: 'ジャンル' }]);
+    vi.mocked(api.getTagCategories).mockResolvedValue([
+      { id: 1, name: 'ジャンル', autoSplit: false }
+    ]);
   });
 
   it('全体の補間ラジオと注記を表示する', async () => {
@@ -96,9 +98,9 @@ describe('ViewerInterpolationSection', () => {
     expect(screen.getByText(/ルールはまだありません/)).toBeInTheDocument();
   });
 
-  it('ルールのタグ名はタグマスタから引いて親タイトル付きで出す', async () => {
+  it('ルールのタグ名は、保存した名前でなくタグマスタの今の名前で出す', async () => {
     await setup(THREE_RULES);
-    expect(await screen.findByText('ドット絵 (ジャンル)')).toBeInTheDocument();
+    expect(await screen.findByText('ドット絵')).toBeInTheDocument();
   });
 
   it('↑ で1つ上と入れ替えた配列が onChange に渡る', async () => {
@@ -156,7 +158,7 @@ describe('ViewerInterpolationSection', () => {
     await user.click(screen.getByRole('button', { name: 'ルールを追加' }));
     expect(await screen.findByRole('heading', { name: '補間ルールを追加' })).toBeInTheDocument();
     // ダイアログ内のタグ候補（既存ルールの 3 件すべてが disabled）
-    expect(screen.getByRole('button', { name: 'ドット絵 (ジャンル)' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'ドット絵' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '写真' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '線画' })).toBeDisabled();
   });

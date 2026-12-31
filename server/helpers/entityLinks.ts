@@ -142,9 +142,12 @@ async function resolveByOwner(
   rows: (LinkRow & { ownerId: number })[]
 ): Promise<Map<number, EntityLink[]>> {
   const map = new Map<number, EntityLink[]>(ownerIds.map((id) => [id, []]));
-  const resolved = await resolveLinks(db, rows);
+  // 並べ替えは DB に頼まない。`in` と orderBy を一緒に使うと Prisma が読み出しを分割せず、
+  // ID の件数が変数の上限（`SQLITE_MAX_BIND_VALUES`）に縛られる
+  const ordered = [...rows].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+  const resolved = await resolveLinks(db, ordered);
   resolved.forEach((link, i) => {
-    map.get(rows[i].ownerId)?.push(link);
+    map.get(ordered[i].ownerId)?.push(link);
   });
   return map;
 }
@@ -157,8 +160,6 @@ const LINK_SELECT = {
   platformId: true
 } as const;
 
-const LINK_ORDER = [{ sortOrder: 'asc' as const }, { id: 'asc' as const }];
-
 /** クリエイターのリンクを一括で取得・解決する（リンク 0 件の ID も空配列で入る） */
 export async function loadCreatorLinks(
   db: PrismaClient,
@@ -167,8 +168,7 @@ export async function loadCreatorLinks(
   if (creatorIds.length === 0) return new Map();
   const rows = await db.creatorLink.findMany({
     where: { creatorId: { in: creatorIds } },
-    select: { ...LINK_SELECT, creatorId: true },
-    orderBy: LINK_ORDER
+    select: { ...LINK_SELECT, creatorId: true }
   });
   return resolveByOwner(
     db,
@@ -185,8 +185,7 @@ export async function loadPublisherLinks(
   if (publisherIds.length === 0) return new Map();
   const rows = await db.publisherLink.findMany({
     where: { publisherId: { in: publisherIds } },
-    select: { ...LINK_SELECT, publisherId: true },
-    orderBy: LINK_ORDER
+    select: { ...LINK_SELECT, publisherId: true }
   });
   return resolveByOwner(
     db,

@@ -1,6 +1,6 @@
 import { cn } from '../../lib/utils';
 import { Content } from '../../types/ui';
-import { formatTagName } from '../../utils/tagUtils';
+import { useTagLabel } from '../../hooks/useTagLabel';
 import { Tag } from '../common/Tag';
 
 interface ContentTagRowsProps {
@@ -27,6 +27,7 @@ export function ContentTagRows({
   tagRowClassName
 }: ContentTagRowsProps) {
   const creatorTags = toCreatorTags(product);
+  const tagLabel = useTagLabel();
 
   return (
     <>
@@ -59,7 +60,7 @@ export function ContentTagRows({
         style={fadeMask}
       >
         {product.tags.map((tag) => (
-          <Tag key={tag.id}>{formatTagName(tag.name, tag.primaryParentTitle)}</Tag>
+          <Tag key={tag.id}>{tagLabel(tag)}</Tag>
         ))}
         {product.tags.length > 0 && <Spacer />}
       </div>

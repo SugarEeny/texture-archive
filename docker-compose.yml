@@ -21,6 +21,8 @@ services:
       # dataset を .env の TA_DATA_DIR で指す（スナップショットと SMB 共有の対象をデータだけにする）。
       # tusd も同じ場所を使う（アップロードを .staging へ rename で移すため、同じボリュームが要る）
       - ${TA_DATA_DIR:-./data}:/app/data
+      # 手持ちのファイルをまとめて取り込むときだけ、その場所を読み取り専用でつなぐ（tusd には要らない）
+      # - /srv/old-files:/import:ro
     environment:
       - NODE_ENV=production
       - PORT=${PORT:-7842}
@@ -45,13 +47,11 @@ services:
     depends_on:
       - tusd
     restart: unless-stopped
-    # Optional: resource limits for TrueNAS Scale
+    # メモリの上限を決めたいとき。PSD のレイヤー表示で約 2.1GB まで使うので、小さくすると途中で落ちる
     # deploy:
     #   resources:
     #     limits:
-    #       memory: 512M
-    #     reservations:
-    #       memory: 256M
+    #       memory: 4G
 
   # Go 製 tusd（フォーク版・TUS checksum 拡張パッチ入り）。
   # ホストへはポート非公開＝内部ネットワークのみ。ビルド元は third_party/tusd-mdc。

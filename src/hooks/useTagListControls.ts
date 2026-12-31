@@ -28,7 +28,7 @@ export function useTagListControls(tags: TagOverviewItem[]) {
     );
   }, [tags, search, categoryId]);
 
-  const { sorted, sortKey, sortDir, toggleSort } = useTableSort(
+  const { sorted, sortKey, sortDir, setSort } = useTableSort(
     filtered as unknown as Record<string, unknown>[]
   );
 
@@ -45,7 +45,7 @@ export function useTagListControls(tags: TagOverviewItem[]) {
     rows: sorted as unknown as TagOverviewItem[],
     sortKey: sortKey as string | null,
     sortDir,
-    toggleSort: toggleSort as (key: string) => void,
+    setSort,
     storageKey
   };
 }

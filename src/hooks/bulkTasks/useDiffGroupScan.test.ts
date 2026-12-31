@@ -24,7 +24,7 @@ const status = (over: Partial<DiffGroupScanStatus> = {}): DiffGroupScanStatus =>
 
 const runningTask: TaskSnapshot = {
   id: 'diff-group-scan',
-  label: '差分グループの走査',
+  label: '差分グループのスキャン',
   status: 'running',
   done: 1,
   total: 5,
@@ -109,13 +109,15 @@ describe('useDiffGroupScan', () => {
 
   it('開始に失敗したら文言を error に入れる（409 想定）', async () => {
     vi.mocked(api.startDiffGroupScan).mockRejectedValue(
-      new Error('差分グループの走査は既に実行中です')
+      new Error('差分グループのスキャンは既に実行中です')
     );
     const { result } = renderHook(() => useDiffGroupScan());
     await waitFor(() => expect(result.current.status).not.toBeNull());
 
     act(() => result.current.start());
-    await waitFor(() => expect(result.current.error).toBe('差分グループの走査は既に実行中です'));
+    await waitFor(() =>
+      expect(result.current.error).toBe('差分グループのスキャンは既に実行中です')
+    );
   });
 
   it('finishedAt が変わると status を取り直す', async () => {

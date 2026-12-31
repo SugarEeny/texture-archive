@@ -7,6 +7,7 @@ import type {
   PaymentImportRequest,
   PaymentImportResponse
 } from '../../helpers/inbox/payments/paymentDtoTypes';
+import { linkAndReflectAccounts } from '../../helpers/inbox/accounts/linkAccounts';
 import { importProposal } from '../../helpers/inbox/payments/importProposal';
 import { toCalendarDay } from '../../helpers/stats/subscriptionBilling';
 import { loadStatsSettings, toDayOptions } from '../stats/params';
@@ -75,6 +76,7 @@ export function registerPaymentsImportRoutes(
         await today(),
         deps.dataDir
       );
+      if (rest.creatorId !== undefined) await linkAndReflectAccounts(db, deps.dataDir);
       res.json(result);
     })
   );

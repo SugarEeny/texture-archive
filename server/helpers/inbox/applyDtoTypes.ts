@@ -61,7 +61,7 @@ export interface ApplyFilter {
 export interface PlanChange {
   key: keyof ApplyFieldSwitches | 'paid' | 'list';
   value: string;
-  /** 作品に既にある値を置き換えるか（上書きモードで現在値があるとき）。false は空欄を埋めるだけ */
+  /** 作品に既にある値を置き換えるか（上書きモードで現在値があるとき、または仮の値のとき）。false は空欄を埋めるだけ */
   replaces: boolean;
   /**
    * 置き換え前の値の表示用文字列。`replaces` でも表示できる値が無いもの（サムネイル等）や、
@@ -84,7 +84,8 @@ export interface PlanChange {
  */
 export const PLAN_CHANGE_LABELS: Record<PlanChange['key'], string> = {
   title: '題名',
-  publisher: 'パブリッシャー',
+  // 購入の持ち主。フォルダからの取り込みで「不明」のままなら、作者（定期購読・SNS を含む）も入る
+  publisher: 'サークル / 作者',
   series: 'シリーズ',
   volNumber: '巻数',
   // 複数プラットフォームの採録をまとめて反映する画面なので種別が混ざる → 中立語

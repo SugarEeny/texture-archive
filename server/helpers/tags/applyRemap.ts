@@ -120,15 +120,14 @@ async function moveAliases(op: FoldedOp, tx: Prisma.TransactionClient): Promise<
   // 4a/4b/4c の INSERT は生 SQL で $extends を通らないため、name_key は JS で toMatchKey して書く
   const inherited = await tx.$queryRaw<{ name: string }[]>`
     SELECT name FROM tag_aliases WHERE tag_id = ${op.fromTagId}`;
-  for (const toTagId of op.toTagIds) {
-    // 4a. これが「連鎖を登録時に畳む」の DB 側の実体。過去の「旧名 → 元タグ」が
-    // 「旧名 → 引き継ぎ先」になるので、解決時に多段で辿る必要が無くなる。
-    // UPDATE にできないのは @@id([name, tag_id]) 衝突を吸収できないため
-    for (const { name } of inherited) {
-      await tx.$executeRaw`
-        INSERT OR IGNORE INTO tag_aliases (name, name_key, tag_id)
-        VALUES (${name}, ${toMatchKey(name)}, ${toTagId})`;
-    }
+  // 4a. これが「連鎖を登録時に畳む」の DB 側の実体。過去の「旧名 → 元タグ」が
+  // 「旧名 → 引き継ぎ先」になるので、解決時に多段で辿る必要が無くなる。
+  // 分割では主たる引き継ぎ先（キャラ）だけに付ける。衣装などには関係の無い名前になるため。
+  // UPDATE にできないのは @@id([name, tag_id]) 衝突を吸収できないため
+  for (const { name } of inherited) {
+    await tx.$executeRaw`
+      INSERT OR IGNORE INTO tag_aliases (name, name_key, tag_id)
+      VALUES (${name}, ${toMatchKey(name)}, ${op.primaryToTagId})`;
   }
   await tx.$executeRaw`DELETE FROM tag_aliases WHERE tag_id = ${op.fromTagId}`;
 

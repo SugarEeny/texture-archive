@@ -1,7 +1,7 @@
 import type { RedirectLabel } from '../../hooks/useFilterRedirects';
 import type { FilterState } from '../../types/contentsFilter';
 import { NEUTRAL_RELEASE_DATE_LABEL } from '../releaseDateLabel';
-import { formatTagName } from '../tagUtils';
+import { formatTagName, sharedTagNames } from '../tagUtils';
 import { DATE_PRESETS, type DatePreset } from './datePresets';
 import { PROGRESS_LABEL, PROGRESS_OPTIONS } from './progressLabels';
 import { formatScoreRange } from './scoreRange';
@@ -177,7 +177,7 @@ function tagChips(
     }
     const t = i.tags.find((x) => x.id === id);
     if (!t) return [];
-    const label = `${exclude ? '除外' : 'タグ'} ${formatTagName(t.name, t.primaryParentTitle)}`;
+    const label = `${exclude ? '除外' : 'タグ'} ${formatTagName(t, sharedTagNames(i.tags))}`;
     return [normalChip(`${prefix}-${id}`, label, patch, exclude ? 'exclude' : 'default')];
   });
 }

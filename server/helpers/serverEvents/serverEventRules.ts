@@ -28,6 +28,8 @@ const RULES: readonly EventRule[] = [
   { methods: ['POST'], re: /^\/inbox\/collected\/batch-delete\/preview\/?$/, event: null },
   // 別のサイトで持っている作品の照会。POST だが何も書かない
   { methods: ['POST'], re: /^\/inbox\/owned-elsewhere\/?$/, event: null },
+  // 未登録のタグを付ける作品の数を数えるだけ
+  { methods: ['POST'], re: /^\/inbox\/tags\/usage\/?$/, event: null },
 
   // ── /inbox 配下の書き込みは全部 ───────────────────────────────────
   { methods: WRITE, re: /^\/inbox(\/|$)/, event: 'inbox' },

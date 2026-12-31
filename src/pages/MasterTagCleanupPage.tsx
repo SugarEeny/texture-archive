@@ -64,6 +64,7 @@ export function MasterTagCleanupPage() {
         usageTotal={s.usageTotal}
         trashedTotal={s.trashedTotal}
         newTagCount={s.newTagCount}
+        newCostumes={s.newCostumes}
         busy={s.busy}
         onConfirm={s.apply}
         onCancel={s.closeConfirm}

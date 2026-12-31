@@ -4,6 +4,7 @@ import type { PrismaClient } from '../../helpers/prismaClient';
 import { asyncHandler } from '../../helpers/asyncHandler';
 import { HttpError } from '../../helpers/HttpError';
 import { logger } from '../../helpers/logger';
+import { linkAndReflectAccounts } from '../../helpers/inbox/accounts/linkAccounts';
 import { applyPlanReflection } from '../../helpers/inbox/plans/applyPlanReflection';
 import { syncPlanBanners } from '../../helpers/inbox/plans/syncPlanBanners';
 import { reflectProfilesAfterImport } from '../../helpers/inbox/payments/importProposal';
@@ -88,6 +89,7 @@ export function registerPlanCreatorRoutes(router: Router, db: PrismaClient, data
         return { written: 0, failed: 0 };
       });
       await reflectProfilesAfterImport(db, dataDir, creatorId);
+      await linkAndReflectAccounts(db, dataDir);
       const body: PlanConfirmResponse = { outcome, plans, banners };
       res.json(body);
     })

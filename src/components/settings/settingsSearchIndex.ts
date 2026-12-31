@@ -48,6 +48,20 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchGroup[] = [
     ]
   },
   {
+    entryId: 'tag-order',
+    items: [
+      {
+        label: 'タグの並び順',
+        words: [
+          '使用件数の多い順',
+          '名前順',
+          '新しく登録した順',
+          'タグを選ぶ欄と絞り込みに出る順番です'
+        ]
+      }
+    ]
+  },
+  {
     entryId: 'image',
     heading: 'ページの表示（タイプごと）',
     items: [

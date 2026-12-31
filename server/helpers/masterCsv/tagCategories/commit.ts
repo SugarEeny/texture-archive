@@ -4,7 +4,7 @@ import { HttpError } from '../../HttpError';
 import type { TagCategorySnapshot } from './index';
 
 /**
- * カテゴリー名の書き込み。**センチネル 2 パス**。
+ * カテゴリーの書き込み。名前は**センチネル 2 パス**。
  *
  * `TagCategory.name` は NOT NULL + UNIQUE なので、タグのように NULL へ退避できない。
  * A↔B の入れ替えは行ごとの UPDATE では必ず落ちるため、一度あり得ない名前へ逃がしてから
@@ -15,6 +15,7 @@ import type { TagCategorySnapshot } from './index';
 export interface CategoryWrite {
   id: number;
   name: string;
+  autoSplit: boolean;
 }
 
 export function buildSentinel(id: number): string {
@@ -24,7 +25,7 @@ export function buildSentinel(id: number): string {
 export async function commitTagCategories(
   tx: Prisma.TransactionClient,
   updates: readonly CategoryWrite[],
-  creates: readonly string[],
+  creates: readonly Omit<CategoryWrite, 'id'>[],
   snapshot: TagCategorySnapshot
 ): Promise<void> {
   const changed = updates.filter((u) => snapshot.byId.get(u.id)?.name !== u.name);
@@ -43,7 +44,11 @@ export async function commitTagCategories(
       await tx.tagCategory.update({ where: { id: item.id }, data: { name: item.name } });
     }
   }
-  for (const name of creates) {
-    await tx.tagCategory.create({ data: { name } });
+  for (const { id, autoSplit } of updates) {
+    if (snapshot.byId.get(id)?.autoSplit === autoSplit) continue;
+    await tx.tagCategory.update({ where: { id }, data: { autoSplit } });
+  }
+  for (const { name, autoSplit } of creates) {
+    await tx.tagCategory.create({ data: { name, autoSplit } });
   }
 }

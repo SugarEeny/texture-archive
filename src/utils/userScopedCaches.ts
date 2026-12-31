@@ -9,6 +9,7 @@ import { invalidateHomeSetting } from './homeSettingStore';
 import { invalidateNewBadgeSetting } from './newBadgeSettingStore';
 import { invalidateBookmarkListPlaybackSetting } from './bookmarkListPlaybackSettingStore';
 import { invalidateSharedVisibilitySetting } from './sharedVisibilitySettingStore';
+import { invalidateTagOrderSetting } from './tagOrderSettingStore';
 import { invalidateInboxCounts } from './inboxCountsStore';
 import { closeServerEvents } from './serverEventsStore';
 import { clearAllCache as clearContentsCache } from '../hooks/useContentsCache';
@@ -34,6 +35,7 @@ export function clearUserScopedCaches(): void {
   invalidateNewBadgeSetting();
   invalidateBookmarkListPlaybackSetting();
   invalidateSharedVisibilitySetting();
+  invalidateTagOrderSetting();
   invalidateInboxCounts();
   closeServerEvents();
   clearContentsCache();

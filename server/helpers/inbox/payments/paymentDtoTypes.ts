@@ -30,11 +30,18 @@ export interface PayeeCreatorDto {
 }
 
 /** 名前で引けたクリエイターの候補（本名一致が先、別名一致が後） */
+/**
+ * 候補に挙げた理由。上ほど確か。
+ * account = プロフィールが互いか片方のアカウントを指している / link = 同じ先へのリンクがある /
+ * name・alias = 本名・別名が同じ / announcement = 末尾の告知を除くと同じ / at = 「@」より前が同じ
+ */
+export type CreatorCandidateVia = 'account' | 'link' | 'name' | 'alias' | 'announcement' | 'at';
+
 export interface CreatorCandidateDto {
   id: number;
   name: string;
   distinguishingText: string | null;
-  via: 'name' | 'alias';
+  via: CreatorCandidateVia;
 }
 
 /** どちらで決まったか: 人が選んで覚えた対応 / 名前の一致 */

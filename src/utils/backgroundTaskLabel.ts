@@ -42,6 +42,16 @@ export function formatEtaLabel(ms: number | null): string | null {
   return minutes === 0 ? `残り約 ${hours} 時間` : `残り約 ${hours} 時間 ${minutes} 分`;
 }
 
+/** 経過時間。「約」を付けない（開始・終了の実測差そのものなので、ETA の推定とは違う） */
+export function formatElapsed(ms: number): string {
+  if (ms < 60_000) return `${Math.round(ms / 1000)} 秒`;
+  const totalMinutes = Math.round(ms / 60_000);
+  if (totalMinutes < 60) return `${totalMinutes} 分`;
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return minutes === 0 ? `${hours} 時間` : `${hours} 時間 ${minutes} 分`;
+}
+
 /**
  * ヘッダーのアイコンに付ける点の意味。null なら点を出さない。
  *

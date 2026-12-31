@@ -13,10 +13,14 @@ export interface MasterCsvDownload {
 }
 
 export interface MasterCsvApi {
-  /** 全件を CSV で取得する。`profile` は用途（Excel 用 / その他ツール用） */
+  /**
+   * CSV を取得する。`ids` を渡すとその行だけ、省略すると全件。
+   * `profile` は用途（Excel 用 / その他ツール用）
+   */
   downloadMasterCsv: (
     kind: MasterCsvKindId,
-    profile: MasterCsvExportProfile
+    profile: MasterCsvExportProfile,
+    ids?: readonly number[]
   ) => Promise<MasterCsvDownload>;
   /** 下見。書き込みは一切しない。検証エラーは 200 の本体で返る */
   previewMasterCsvImport: (kind: MasterCsvKindId, file: File) => Promise<MasterCsvPlanDto>;
@@ -53,8 +57,15 @@ async function postCsv(
 }
 
 export const masterCsvApi: MasterCsvApi = {
-  downloadMasterCsv: async (kind, profile) => {
-    const response = await apiFetch(`${API_BASE}/master-csv/${kind}?profile=${profile}`);
+  downloadMasterCsv: async (kind, profile, ids) => {
+    // ID は数千件になり得て URL では運べないので、本文に載せる
+    const response = ids
+      ? await apiFetch(`${API_BASE}/master-csv/${kind}/export`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids, profile })
+        })
+      : await apiFetch(`${API_BASE}/master-csv/${kind}?profile=${profile}`);
     if (!response.ok) {
       const err = await response.json().catch(() => ({}));
       throw new ApiError(response.status, err.error || 'CSV の書き出しに失敗しました');

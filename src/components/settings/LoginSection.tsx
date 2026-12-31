@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { UserCog } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,7 +23,9 @@ export function LoginSection() {
   const canSubmit =
     current.length > 0 && next.length >= MIN_PASSWORD_LENGTH && next === confirm && !saving;
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!canSubmit) return;
     setError(null);
     setDone(false);
     setSaving(true);
@@ -52,7 +54,18 @@ export function LoginSection() {
         </div>
       </div>
 
-      <div data-setting='パスワードの変更' className='space-y-3'>
+      {/* relative: 中の sr-only の欄を、この枠の中に留める */}
+      <form data-setting='パスワードの変更' onSubmit={handleSubmit} className='relative space-y-3'>
+        {/* パスワードの自動入力は、対になるユーザー名欄を探す。ここに無いと「設定を検索」へ入ってしまう */}
+        <input
+          type='text'
+          autoComplete='username'
+          value={user?.username ?? ''}
+          readOnly
+          tabIndex={-1}
+          aria-hidden
+          className='sr-only'
+        />
         <div className='font-medium'>パスワードの変更</div>
 
         <div className='space-y-1.5'>
@@ -97,10 +110,10 @@ export function LoginSection() {
           </p>
         )}
 
-        <Button onClick={handleSubmit} disabled={!canSubmit}>
+        <Button type='submit' disabled={!canSubmit}>
           変更する
         </Button>
-      </div>
+      </form>
     </SettingsSection>
   );
 }

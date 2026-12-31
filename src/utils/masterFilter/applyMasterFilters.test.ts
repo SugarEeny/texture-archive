@@ -83,6 +83,39 @@ describe('applyMasterFilters', () => {
     expect(result.map((item) => item.id)).toEqual(['1', '3']);
   });
 
+  describe('multi の除外と AND', () => {
+    const withNoRole: readonly Item[] = [...items, { ...items[1], id: '4', roles: [] }];
+    const idsFor = (value: Omit<Extract<MasterFilterValues[string], { kind: 'multi' }>, 'kind'>) =>
+      applyMasterFilters(withNoRole, [rolesDef], { roles: { kind: 'multi', ...value } }).map(
+        (item) => item.id
+      );
+
+    it('除外だけなら、当てはまる行を外して残りを通す（値を持たない行も残る）', () => {
+      expect(idsFor({ ids: [], excludeIds: ['writer'] })).toEqual(['1', '4']);
+    });
+
+    it('除外は選んだどれか 1 つに当てはまれば外す（match が and でも同じ）', () => {
+      expect(idsFor({ ids: [], excludeIds: ['illustrator', 'writer'], match: 'and' })).toEqual([
+        '4'
+      ]);
+    });
+
+    it('含むと除外を同時に指定すると、含むに当たって除外に当たらない行だけ通す', () => {
+      expect(idsFor({ ids: ['illustrator'], excludeIds: ['writer'] })).toEqual(['1']);
+    });
+
+    it('match が and なら、選んだ値をすべて持つ行だけ通す', () => {
+      expect(idsFor({ ids: ['illustrator', 'writer'] })).toEqual(['1', '2', '3']);
+      expect(idsFor({ ids: ['illustrator', 'writer'], match: 'and' })).toEqual(['3']);
+    });
+
+    it('match だけが残っている値は効いていない（同じ参照を返す）', () => {
+      const values: MasterFilterValues = { roles: { kind: 'multi', ids: [], match: 'and' } };
+      expect(applyMasterFilters(items, [rolesDef], values)).toBe(items);
+      expect(countActiveFilters(values)).toBe(0);
+    });
+  });
+
   it('presence: yes は has()=true の行だけ通す', () => {
     const values: MasterFilterValues = { alias: { kind: 'presence', value: 'yes' } };
     const result = applyMasterFilters(items, [aliasDef], values);
@@ -190,6 +223,31 @@ describe('setMasterFilterValue', () => {
   it('range で片方だけ null なら消さない', () => {
     const result = setMasterFilterValue({}, 'amount', { kind: 'range', min: 100, max: null });
     expect(result).toEqual({ amount: { kind: 'range', min: 100, max: null } });
+  });
+});
+
+describe('setMasterFilterValue の multi（除外・AND）', () => {
+  it('除外だけでもキーを残し、1 件と数える', () => {
+    const next = setMasterFilterValue({}, 'roles', {
+      kind: 'multi',
+      ids: [],
+      excludeIds: ['writer']
+    });
+    expect(next).toEqual({ roles: { kind: 'multi', ids: [], excludeIds: ['writer'] } });
+    expect(countActiveFilters(next)).toBe(1);
+  });
+
+  it('含む・除外の両方が空ならキーごと消す', () => {
+    const before: MasterFilterValues = { roles: { kind: 'multi', ids: ['writer'] } };
+    expect(
+      setMasterFilterValue(before, 'roles', { kind: 'multi', ids: [], excludeIds: [] })
+    ).toEqual({});
+  });
+
+  it('候補を選ぶ前に AND へ切り替えた指定は残す', () => {
+    expect(setMasterFilterValue({}, 'roles', { kind: 'multi', ids: [], match: 'and' })).toEqual({
+      roles: { kind: 'multi', ids: [], match: 'and' }
+    });
   });
 });
 

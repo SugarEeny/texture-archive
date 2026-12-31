@@ -514,6 +514,34 @@ describe('publisher の統合', () => {
 });
 
 describe('creator の統合', () => {
+  it('「別の人」の印は残る側へ移り、id の小さい順に直る。統合した 2 人の間の印は消える', async () => {
+    const small = await makeCreator('小さい id');
+    const to = await makeCreator('残る側');
+    const both = await makeCreator('両方と別人');
+    const large = await makeCreator('大きい id');
+    const from = await makeCreator('消える側');
+    await db.separateCreatorPair.createMany({
+      data: [
+        { lowId: small, highId: from },
+        { lowId: to, highId: from },
+        { lowId: to, highId: both },
+        { lowId: both, highId: from },
+        { lowId: large, highId: from }
+      ]
+    });
+
+    await applyMerge(db, 'creator', { fromId: from, toId: to, keepName: 'to' });
+
+    const pairs = await db.separateCreatorPair.findMany({
+      orderBy: [{ lowId: 'asc' }, { highId: 'asc' }]
+    });
+    expect(pairs.map((p) => [p.lowId, p.highId])).toEqual([
+      [small, to],
+      [to, both],
+      [to, large]
+    ]);
+  });
+
   it('決済の支払先の対応表（CollectedPayeeCreator）が to へ移る', async () => {
     const from = await makeCreator('元クリエイター');
     const to = await makeCreator('先クリエイター');

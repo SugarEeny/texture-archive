@@ -46,6 +46,7 @@ import { createBackgroundTasksRouter } from './routes/backgroundTasks';
 import { createUploadTasksRouter } from './routes/uploadTasks';
 import { closeFinalizingOnStartup } from './helpers/uploadTasks/uploadTaskWrites';
 import { backgroundTasks } from './helpers/backgroundTasks/taskRegistry';
+import { closeInterruptedFolderImports } from './helpers/folderImport/runImportScan';
 import { createFavoritesRouter } from './routes/favorites';
 import { createContentListsRouter } from './routes/contentLists';
 import { createPlaylistsRouter } from './routes/playlists';
@@ -65,6 +66,7 @@ import { createSettingsUploadsRouter } from './routes/settings/uploads';
 import { createSettingsImageImportRouter } from './routes/settings/imageImport';
 import { createSettingsHomeRouter } from './routes/settings/home';
 import { createSettingsNewBadgeRouter } from './routes/settings/newBadge';
+import { createSettingsTagOrderRouter } from './routes/settings/tagOrder';
 import { createSettingsBookmarkListPlaybackRouter } from './routes/settings/bookmarkListPlayback';
 import { createSettingsSharedVisibilityRouter } from './routes/settings/sharedVisibility';
 import { readAppSettings, writeAppSettings } from './helpers/appSettings';
@@ -103,6 +105,7 @@ import { createAudioRouter } from './routes/audio';
 import { createDocumentRouter } from './routes/document';
 import { createServerInfoRouter } from './routes/serverInfo';
 import { createExportRouter } from './routes/export';
+import { createFolderImportRouter } from './routes/folderImport';
 import { createBackupsRouter } from './routes/backups';
 import { probeVideoCapabilities } from './helpers/video/videoCapabilities';
 import { createHealthRouter } from './routes/health';
@@ -331,6 +334,8 @@ app.use('/api', createSettingsNewBadgeRouter(db));
 // ブックマークリストの連続再生の個人設定
 app.use('/api', createSettingsBookmarkListPlaybackRouter(db));
 app.use('/api', createSettingsSharedVisibilityRouter(db));
+// タグの候補の並び順の個人設定
+app.use('/api', createSettingsTagOrderRouter(db));
 // transcoder は video 配信とストレージ管理で共有する（孤立セッションの判定に
 // 「今アクティブな dir」が要るため、両者が同じインスタンスを見る必要がある）
 const transcoder = new TranscodeSessionManager(path.join(dataDir, '.transcode'));
@@ -349,6 +354,16 @@ app.use('/api', createAudioRouter(db, dataDir));
 app.use('/api', createDocumentRouter(db, dataDir));
 // GET も含め admin 限定。ガードはルータ内で '/export' にスコープしている
 app.use('/api', createExportRouter(db, dataDir));
+// NAS などのフォルダから取り込む（管理者限定。移行元は IMPORT_DIR）
+app.use(
+  '/api',
+  createFolderImportRouter({
+    db,
+    dataDir,
+    importDir: getConfig().importDir,
+    registry: backgroundTasks
+  })
+);
 // 控えの一覧・ダウンロード・復元。復元は restoreGate を閉じて DB ファイルを差し替える
 app.use(
   '/api',
@@ -405,6 +420,15 @@ if (process.env.NODE_ENV === 'production') {
     if (closed > 0) logger.info('startup', 'Closed unfinished upload tasks', { closed });
   } catch (err) {
     logger.error('startup', 'Failed to close unfinished upload tasks', err);
+  }
+
+  // フォルダからの取り込みも、前のプロセスで途切れた分を締める（続きは画面から始める）
+  try {
+    const { scans, runs } = await closeInterruptedFolderImports(db);
+    if (scans + runs > 0)
+      logger.info('startup', 'Closed interrupted folder imports', { scans, runs });
+  } catch (err) {
+    logger.error('startup', 'Failed to close interrupted folder imports', err);
   }
 
   // 認証の初期化も try の外に置く（同じ理由）。ここで失敗するとセットアップトークンが

@@ -12,6 +12,7 @@ import { CREATOR_TYPE_ID_HINT, isValidCreatorTypeId } from '@/utils/creatorTypeI
 import { ApiError } from '@/services/apiFetch';
 import type { CreatorTypeWithUsage } from '@/services/api';
 import { FLUSH_PX_MASTER } from '@/utils/safeArea';
+import { MASTER_SEARCH_PLACEHOLDER } from '@/utils/masterListFilter';
 import { masterDeleteReason } from '@/utils/masterDeleteReason';
 import { includesMatch } from '@/utils/kanaMatch';
 
@@ -97,6 +98,7 @@ export function MasterCreatorTypesPage() {
             title='役割'
             searchValue={search}
             onSearchChange={setSearch}
+            searchPlaceholder={MASTER_SEARCH_PLACEHOLDER}
             onAdd={() => setIsAddOpen(true)}
           >
             <MasterItemList
@@ -152,7 +154,8 @@ export function MasterCreatorTypesPage() {
             setFormError(null);
           }
         }}
-        title={`役割を編集（${editTarget?.id ?? ''}）`}
+        title='役割を編集'
+        recordId={editTarget?.id}
         fields={EDIT_FIELDS}
         initialValues={(editTarget ?? undefined) as Record<string, unknown> | undefined}
         mapToSubmit={({ values }) => ({ name: String(values['name'] ?? '').trim() })}

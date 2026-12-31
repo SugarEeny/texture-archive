@@ -1,14 +1,17 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
   applyMasterFilters,
+  clearFilterChip,
   countActiveFilters,
-  setMasterFilterValue
+  setMasterFilterValue,
+  toggleMultiFilterId
 } from '../utils/masterFilter/applyMasterFilters';
 import { buildFilterChips, type FilterChip } from '../utils/masterFilter/masterFilterLabels';
 import type {
   MasterFilterDef,
   MasterFilterValue,
-  MasterFilterValues
+  MasterFilterValues,
+  MultiFilterMode
 } from '../utils/masterFilter/types';
 
 export interface UseMasterFilterResult<T> {
@@ -17,8 +20,10 @@ export interface UseMasterFilterResult<T> {
   activeCount: number;
   chips: FilterChip[];
   setValue(key: string, value: MasterFilterValue | null): void;
-  toggleMulti(key: string, id: string): void;
-  clear(key: string): void;
+  /** mode は候補を足す先（既定は含む）。反対側に入っていれば移す */
+  toggleMulti(key: string, id: string, mode?: MultiFilterMode): void;
+  /** 適用中チップ 1 件ぶんを外す。multi は exclude に応じて含む・除外の片方だけを消す */
+  clear(key: string, exclude?: boolean): void;
   clearAll(): void;
 }
 
@@ -41,17 +46,12 @@ export function useMasterFilter<T>(
     setValues((prev) => setMasterFilterValue(prev, key, value));
   }, []);
 
-  const toggleMulti = useCallback((key: string, id: string) => {
-    setValues((prev) => {
-      const current = prev[key];
-      const ids = current?.kind === 'multi' ? current.ids : [];
-      const nextIds = ids.includes(id) ? ids.filter((existing) => existing !== id) : [...ids, id];
-      return setMasterFilterValue(prev, key, { kind: 'multi', ids: nextIds });
-    });
+  const toggleMulti = useCallback((key: string, id: string, mode: MultiFilterMode = 'include') => {
+    setValues((prev) => toggleMultiFilterId(prev, key, id, mode));
   }, []);
 
-  const clear = useCallback((key: string) => {
-    setValues((prev) => setMasterFilterValue(prev, key, null));
+  const clear = useCallback((key: string, exclude = false) => {
+    setValues((prev) => clearFilterChip(prev, key, exclude));
   }, []);
 
   const clearAll = useCallback(() => {

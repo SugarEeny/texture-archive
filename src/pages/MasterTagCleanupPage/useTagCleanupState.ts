@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { includesMatch } from '@/utils/kanaMatch';
+import { findCostumeCategory } from '@/utils/tagSplit';
 import { useMasterTags } from '@/hooks/useMasterTags';
 import { useTagCacheInvalidation } from '@/hooks/useTagCacheInvalidation';
 import { api } from '@/services/api';
@@ -8,6 +9,7 @@ import {
   MAX_OPS_PER_REQUEST,
   buildCandidates,
   buildOps,
+  collectCostumeNames,
   collectMissingNames,
   nameKey,
   totalTrashed,
@@ -42,7 +44,7 @@ function buildResultMessage(r: CleanupResult): string {
  * 編集がある行だけ Map で上書きする（タグを取り直しても編集が消えない）。
  */
 export function useTagCleanupState() {
-  const { tags, isLoading, refresh } = useMasterTags();
+  const { categories, tags, isLoading, refresh } = useMasterTags();
   const invalidateTagCaches = useTagCacheInvalidation();
 
   const [search, setSearch] = useState('');
@@ -125,6 +127,11 @@ export function useTagCleanupState() {
   const usageTotal = useMemo(() => totalUsage(selectedRows), [selectedRows]);
   const trashedTotal = useMemo(() => totalTrashed(selectedRows), [selectedRows]);
   const newTagCount = useMemo(() => collectMissingNames(selectedRows).length, [selectedRows]);
+  /** 括弧の中から作るタグのカテゴリーと、その名前。カテゴリーが 1 つに決まらなければ null */
+  const costume = useMemo(() => {
+    const category = findCostumeCategory(categories);
+    return category && { category, names: collectCostumeNames(selectedRows) };
+  }, [categories, selectedRows]);
   const overLimit = selectedRows.length > MAX_OPS_PER_REQUEST;
 
   /**
@@ -144,7 +151,8 @@ export function useTagCleanupState() {
       const missing = collectMissingNames(targetRows);
       const idByName = new Map<string, number>();
       for (const name of missing) {
-        const created = await api.createTag({ name });
+        const categoryId = costume?.names.has(nameKey(name)) ? costume.category.id : null;
+        const created = await api.createTag({ name, categoryId });
         idByName.set(nameKey(name), created.id);
       }
 
@@ -178,7 +186,7 @@ export function useTagCleanupState() {
       setBusy(false);
       setIsConfirmOpen(false);
     }
-  }, [selectedRows, refresh, invalidateTagCaches]);
+  }, [selectedRows, costume, refresh, invalidateTagCaches]);
 
   return {
     isLoading,
@@ -192,6 +200,7 @@ export function useTagCleanupState() {
     usageTotal,
     trashedTotal,
     newTagCount,
+    newCostumes: costume && { count: costume.names.size, categoryName: costume.category.name },
     overLimit,
     allSelected,
     toggleRow,

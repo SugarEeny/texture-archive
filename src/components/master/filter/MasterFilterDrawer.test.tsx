@@ -14,12 +14,22 @@ const rolesDef: MasterFilterDef<Item> = {
   kind: 'multi',
   key: 'roles',
   label: '役割',
-  options: [{ id: 'illustrator', label: 'イラスト' }],
-  resolveLabel: (id) => (id === 'illustrator' ? 'イラスト' : null),
+  options: [
+    { id: 'illustrator', label: 'イラスト' },
+    { id: 'voice', label: '声優' }
+  ],
+  resolveLabel: (id) => ({ illustrator: 'イラスト', voice: '声優' })[id] ?? null,
   valuesOf: () => []
 };
 
-const defs: readonly MasterFilterDef<Item>[] = [rolesDef];
+const unusedDef: MasterFilterDef<Item> = {
+  kind: 'only',
+  key: 'unused',
+  label: '未使用のみ',
+  test: () => true
+};
+
+const defs: readonly MasterFilterDef<Item>[] = [rolesDef, unusedDef];
 
 function renderDrawer(
   overrides: {
@@ -85,5 +95,28 @@ describe('MasterFilterDrawer', () => {
     renderDrawer();
     expect(screen.getByText('役割')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'イラスト' })).toBeInTheDocument();
+  });
+
+  it('適用中の条件を上に 1 つずつ出し、× でその 1 つだけを外せる', async () => {
+    const user = userEvent.setup();
+    const { toggleMulti, setValue } = renderDrawer({
+      values: {
+        roles: { kind: 'multi', ids: ['illustrator'], excludeIds: ['voice'] },
+        unused: { kind: 'only' }
+      },
+      activeCount: 2
+    });
+    expect(screen.getByText('2 項目')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '「役割: イラスト」を外す' }));
+    expect(toggleMulti).toHaveBeenLastCalledWith('roles', 'illustrator', 'include');
+    await user.click(screen.getByRole('button', { name: '「役割 除外: 声優」を外す' }));
+    expect(toggleMulti).toHaveBeenLastCalledWith('roles', 'voice', 'exclude');
+    await user.click(screen.getByRole('button', { name: '「未使用のみ」を外す' }));
+    expect(setValue).toHaveBeenLastCalledWith('unused', null);
+  });
+
+  it('条件が無ければ「適用中」の列を出さない', () => {
+    renderDrawer();
+    expect(screen.queryByText('適用中')).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,4 @@
 import path from 'path';
-import type { Response } from 'express';
 import type { PrismaClient } from '../../../helpers/prismaClient';
 import {
   buildMetaDir,
@@ -20,15 +19,16 @@ import type { BookmarkCarrySnapshot } from '../../../helpers/bookmarkCarry/snaps
 import { finalizePdfContent } from '../../../helpers/pdf/finalizePdfContent';
 import { generateVideoThumbnailIfMissing } from '../../../helpers/video/finalizeVideoThumbnail';
 import { generateRenderedThumbnailIfMissing } from '../../../helpers/renderedImage/finalizeRenderedThumbnail';
-import { writeFinalizeEvent, makeHashProgress } from '../../../helpers/finalizeStream';
-import type { StepCode } from '../../../helpers/finalizeStream';
+import { makeHashProgress } from '../../../helpers/finalizeStream';
+import type { FinalizeEmit, StepCode } from '../../../helpers/finalizeStream';
 import { genFromCbz, genSavedImages, genEmpty } from './imageGenerators';
 import { countHashTargets } from './slotCounters';
 
 export interface MainSlotParams {
   db: PrismaClient;
   dataDir: string;
-  res: Response;
+  /** 進捗の出し先。HTTP の応答とは限らない */
+  emit: FinalizeEmit;
   contentId: number;
   content: { thumbnailPath: string | null };
   basePath: string;
@@ -49,7 +49,7 @@ export async function processMainSlot(params: MainSlotParams): Promise<BookmarkC
   const {
     db,
     dataDir,
-    res,
+    emit,
     contentId,
     content,
     basePath,
@@ -77,7 +77,7 @@ export async function processMainSlot(params: MainSlotParams): Promise<BookmarkC
   }
 
   const emitHash = (done: number, total: number, ord: number, cnt: number) =>
-    writeFinalizeEvent(res, {
+    emit({
       type: 'progress',
       step: 'hashing',
       done,

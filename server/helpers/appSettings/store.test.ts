@@ -60,6 +60,7 @@ describe('writeAppSettings + readAppSettings', () => {
         columns: { sp: 2, tb: 3, pc: 4 },
         width: { basis: 'max', px: 400 },
         thumbnailFit: 'contain',
+        thumbnailPosition: 'top',
         tile: {
           mode: 'width',
           columns: { sp: 3, tb: 4, pc: 6 },

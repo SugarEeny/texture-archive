@@ -164,7 +164,6 @@ function ContentPickerBody({ selectedId, onSelect }: Omit<Props, 'open' | 'onOpe
       <SearchInput
         value={query}
         onChange={setQuery}
-        onClear={() => setQuery('')}
         placeholder='作品名で検索...'
         className='max-w-none'
       />

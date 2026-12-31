@@ -30,6 +30,11 @@ const THUMBNAIL_FIT_OPTIONS = [
   }
 ];
 
+const THUMBNAIL_POSITION_OPTIONS = [
+  { value: 'center', label: '中央', description: '画像の中央を残して切り取ります' },
+  { value: 'top', label: '上', description: '縦に長い画像は、上の部分を残して切り取ります' }
+];
+
 /**
  * 作品一覧の表示設定フォーム本体。表示設定ドロワー（ContentsViewDrawer）専用
  * （/settings の「作品一覧」カテゴリは 2026-08 の設計変更で廃止し、この端末のドロワーだけが
@@ -54,6 +59,15 @@ export function ContentsViewFields() {
         onChange={(v) => updateContentsView({ thumbnailFit: v as 'cover' | 'contain' })}
         options={THUMBNAIL_FIT_OPTIONS}
       />
+
+      {grid.thumbnailFit === 'cover' && (
+        <ChoiceCardGroup
+          label='切り抜く位置'
+          value={grid.thumbnailPosition}
+          onChange={(v) => updateContentsView({ thumbnailPosition: v as 'center' | 'top' })}
+          options={THUMBNAIL_POSITION_OPTIONS}
+        />
+      )}
 
       {grid.viewMode === 'card' && (
         <ContentsViewSizeFields

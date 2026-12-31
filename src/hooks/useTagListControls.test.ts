@@ -73,13 +73,13 @@ describe('useTagListControls', () => {
     expect(result.current.total).toBe(4);
   });
 
-  it('名前順（title）と作品数順（contentCount）で並べ替え、同じキーで方向が反転する', () => {
+  it('名前順（title）と作品数順（contentCount）を、選んだ向きで並べ替える', () => {
     const { result } = renderHook(() => useTagListControls(TAGS));
-    act(() => result.current.toggleSort('contentCount'));
+    act(() => result.current.setSort('contentCount', 'asc'));
     expect(result.current.rows.map((r) => r.id)).toEqual([3, 1, 4, 2]);
-    act(() => result.current.toggleSort('contentCount'));
+    act(() => result.current.setSort('contentCount', 'desc'));
     expect(result.current.rows.map((r) => r.id)).toEqual([2, 4, 1, 3]);
-    act(() => result.current.toggleSort('title'));
+    act(() => result.current.setSort('title', 'asc'));
     expect(result.current.sortKey).toBe('title');
     expect(result.current.storageKey).toBeUndefined();
   });

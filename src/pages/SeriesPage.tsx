@@ -6,12 +6,13 @@ import { MasterSortSelect } from '@/components/master/MasterSortSelect';
 import { usePeopleOverview } from '@/hooks/usePeopleOverview';
 import { usePeopleListControls } from '@/hooks/usePeopleListControls';
 import { FLUSH_PX_MASTER } from '@/utils/safeArea';
+import { countSortChoices, favoriteSortChoices, textSortChoices } from '@/utils/masterSort';
 
 // Series.title はサーバー側で name として返されるためソートキーは name（→ /api/series/overview）
 const SORT_OPTIONS = [
-  { key: 'name', label: 'タイトル順' },
-  { key: 'contentCount', label: '作品数順' },
-  { key: 'favoriteOrder', label: 'お気に入り順' }
+  ...textSortChoices('name', 'タイトル'),
+  ...countSortChoices('contentCount', '作品'),
+  ...favoriteSortChoices
 ];
 
 export default function SeriesPage() {
@@ -25,7 +26,7 @@ export default function SeriesPage() {
     rows,
     sortKey,
     sortDir,
-    toggleSort,
+    setSort,
     storageKey,
     onToggleFavorite
   } = usePeopleListControls('series', people);
@@ -48,7 +49,7 @@ export default function SeriesPage() {
                 options={SORT_OPTIONS}
                 sortKey={sortKey}
                 sortDir={sortDir}
-                onToggle={toggleSort}
+                onChange={setSort}
               />
             }
           >

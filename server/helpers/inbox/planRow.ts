@@ -20,6 +20,7 @@ import type {
   ContentRow,
   PlannedRow
 } from './applyPlanTypes';
+import type { ProvisionalState } from './provisionalValues';
 import { formatAcquiredAtOutput } from '../priceRecordAcquiredAt';
 
 /**
@@ -49,6 +50,8 @@ function currentValuesOf(content: ContentRow) {
   return {
     title: content.title,
     publisherName: content.contentPurchase?.publisher?.name ?? '',
+    // 購入の持ち主は 1 つの欄に畳まれ、空かどうかはこちらで決まる。渡さないと常に空欄扱いになる
+    primaryCreatorName: content.contentPurchase?.publisher?.name ?? '',
     seriesName: content.series?.title ?? '',
     volNumber: content.volNumber === null ? '' : String(content.volNumber),
     releaseDate: content.releaseDate ? content.releaseDate.toISOString().slice(0, 10) : '',
@@ -67,6 +70,7 @@ function currentValuesOf(content: ContentRow) {
 const EMPTY_CURRENT = {
   title: '',
   publisherName: '',
+  primaryCreatorName: '',
   seriesName: '',
   volNumber: '',
   releaseDate: '',
@@ -182,7 +186,8 @@ export function planRow(
   content: ContentRow,
   resolved: CollectedResolved,
   masters: { knownTags: { id: number; name: string }[]; creatorTypeIds: string[] },
-  options: ApplyOptions
+  options: ApplyOptions,
+  provisional: ProvisionalState
 ): PlannedRow {
   const { metadata } = buildCollectedMetadata(resolved, {
     supportedCurrencies: PURCHASE_CURRENCIES,
@@ -193,7 +198,8 @@ export function planRow(
     metadata,
     options.overwrite ? EMPTY_CURRENT : currentValues,
     {
-      autoTitle: '',
+      // フォルダからの取り込みで仮に付けた題名は、未入力と同じに扱う
+      autoTitle: provisional.title ?? '',
       knownTags: masters.knownTags,
       creatorTypeIds: masters.creatorTypeIds,
       contentTypeId: content.contentTypeId ?? '',
@@ -251,7 +257,8 @@ export function planRow(
     collectedThumbnailPath: row.thumbnailPath,
     options,
     hasPaidPrice: currentValues.hasPaidPrice,
-    hasThumbnail: currentValues.hasThumbnail
+    hasThumbnail: currentValues.hasThumbnail,
+    provisional
   });
 
   if (typeError !== null) notes.push('作品形式は互換性が無いので変えません');

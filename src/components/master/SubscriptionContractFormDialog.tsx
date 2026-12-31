@@ -152,6 +152,7 @@ export function SubscriptionContractFormDialog({
         onOpenChange(next);
       }}
       title={title}
+      recordId={initialValues?.id}
       fields={fields}
       rows={ROWS}
       size='wide'

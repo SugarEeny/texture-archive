@@ -38,11 +38,12 @@
   }
 }
 
-/* サムネイル画像の収め方。--ta-thumb-fit は resolveViewVars がグリッドルートへ載せる。
-   カード / リスト / コンパクトで共通の1値。変数が無い文脈（単体レンダー等）は cover へ落ちる。
+/* サムネイル画像の収め方と、切り抜くときに残す位置。--ta-thumb-fit / --ta-thumb-position は resolveViewVars がグリッドルートへ載せる。
+   カード / リスト / コンパクトで共通の1値。変数が無い文脈（単体レンダー等）は cover・中央へ落ちる。
    Tailwind v4 は object-cover 等を @layer utilities に置くため、レイヤー外のこのルールが優先される。 */
 .ta-thumb-fit {
   object-fit: var(--ta-thumb-fit, cover);
+  object-position: var(--ta-thumb-position, center);
 }
 
 /* タイル表示の角丸。--ta-tile-radius は resolveViewVars が TILE_RADIUS_PX から解決して載せる。

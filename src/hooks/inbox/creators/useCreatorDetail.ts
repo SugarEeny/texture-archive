@@ -9,6 +9,7 @@ import {
   profilePending,
   type CreatorTab
 } from '../../../utils/creators/creatorInboxFilter';
+import { quickCreateName } from '../../../utils/creators/creatorCandidates';
 import { pickCreatorHeaderImages } from '../../../utils/creators/creatorHeaderImages';
 import { describeSelectedCreator } from '../../../utils/payments/payeeCreatorView';
 import { usePlanCreatorConfirm } from '../plans/usePlanCreatorConfirm';
@@ -86,19 +87,12 @@ export function useCreatorDetail({ item, reload, onConfirmed }: Params) {
   );
   const { createCreatorByName, openCreatorDialog } = payments.create;
 
-  // 候補が 0 件の未選択は名前だけで作る（重複を作らない）。同名別人がいる・選択済みは空のダイアログ
+  // 同じ名前の候補が無い未選択は名前だけで作る（重複を作らない）。同名別人がいる・選択済みは空のダイアログ
+  const newName =
+    selectedCreatorId === null ? quickCreateName(item.name, item.creatorCandidates) : null;
   const onCreateCreator = useMemo(
-    () =>
-      selectedCreatorId === null && item.creatorCandidates.length === 0
-        ? () => void createCreatorByName(item.name)
-        : openCreatorDialog,
-    [
-      selectedCreatorId,
-      item.creatorCandidates.length,
-      item.name,
-      createCreatorByName,
-      openCreatorDialog
-    ]
+    () => (newName !== null ? () => void createCreatorByName(newName) : openCreatorDialog),
+    [newName, createCreatorByName, openCreatorDialog]
   );
 
   const [tab, setTab] = useState<CreatorTab>(() => initialCreatorTab(item));

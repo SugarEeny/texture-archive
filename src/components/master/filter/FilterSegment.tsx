@@ -46,8 +46,10 @@ export function FilterSegment({ label, options, value, onChange, fill, size }: F
             onClick={() => onChange(option.value)}
             className={cn(
               'transition-colors',
-              size === 'sm' ? 'px-3 text-xs' : 'px-3.5 text-sm',
+              size === 'sm' ? 'px-3 text-xs' : fill ? 'px-1 text-sm' : 'px-3.5 text-sm',
               fill && 'flex-1',
+              // 幅は等分なので、4 択以上は狭い画面で文字が折り返して欠けないよう小さくする
+              fill && options.length > 3 && 'max-sm:px-0 max-sm:text-xs',
               index > 0 && 'border-l border-border',
               checked
                 ? option.tone === 'destructive'

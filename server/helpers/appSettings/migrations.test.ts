@@ -99,6 +99,7 @@ describe('migrate v9 → 最新（作品一覧の表示設定が追加される�
       columns: { sp: 1, tb: 2, pc: 3 },
       width: { basis: 'min', px: 280 },
       thumbnailFit: 'cover',
+      thumbnailPosition: 'center',
       tile: {
         mode: 'columns',
         columns: { sp: 3, tb: 4, pc: 6 },
@@ -159,6 +160,7 @@ describe('migrate v10 → v11（contentsGrid → contentsView へ改名）', () 
       ...settingsV10.contentsGrid,
       viewMode: 'card',
       thumbnailFit: 'cover',
+      thumbnailPosition: 'center',
       tile: {
         mode: 'columns',
         columns: { sp: 3, tb: 4, pc: 6 },
@@ -191,6 +193,7 @@ describe('migrate v10 → v11（contentsGrid → contentsView へ改名）', () 
       columns: { sp: 1, tb: 2, pc: 3 },
       width: { basis: 'min', px: 280 },
       thumbnailFit: 'cover',
+      thumbnailPosition: 'center',
       tile: {
         mode: 'columns',
         columns: { sp: 3, tb: 4, pc: 6 },
@@ -239,6 +242,7 @@ describe('migrate v11 → v12（サムネイルの表示方法が追加される
     expect(result?.contentsView).toEqual({
       ...settingsV11.contentsView,
       thumbnailFit: 'cover',
+      thumbnailPosition: 'center',
       tile: {
         mode: 'columns',
         columns: { sp: 3, tb: 4, pc: 6 },

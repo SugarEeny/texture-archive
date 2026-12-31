@@ -12,7 +12,10 @@ import { DeleteConfirmDialog } from '@/components/master/DeleteConfirmDialog';
 import { PublisherFormDialog } from '@/components/master/PublisherFormDialog';
 import { MasterFilterButton } from '@/components/master/filter/MasterFilterButton';
 import { MasterFilterChips } from '@/components/master/filter/MasterFilterChips';
-import { MASTER_FILTER_OPEN_INSET } from '@/components/master/filter/MasterFilterDrawer';
+import {
+  MASTER_FILTER_CONTENT,
+  masterFilterFrame
+} from '@/components/master/filter/masterFilterFrame';
 import { usePublishers } from '@/hooks/usePublishers';
 import { useMasterEditDelete } from '@/hooks/useMasterEditDelete';
 import { usePlatforms } from '@/hooks/usePlatforms';
@@ -24,13 +27,18 @@ import { entityIconUrl } from '@/utils/entityIconUrl';
 import { toPublisherMergeCandidate } from '@/utils/entityMerge';
 import { FLUSH_PX_MASTER } from '@/utils/safeArea';
 import { masterDeleteReason } from '@/utils/masterDeleteReason';
-import { matchesMasterSearch } from '@/utils/masterListFilter';
+import {
+  MASTER_SEARCH_PLACEHOLDER,
+  matchesMasterSearch,
+  matchesRecordId
+} from '@/utils/masterListFilter';
 import { buildPublisherFilterDefs } from '@/utils/masterFilter/defs/publisherFilters';
 import { cn } from '@/lib/utils';
+import { countSortChoices, textSortChoices } from '@/utils/masterSort';
 
 const SORT_OPTIONS = [
-  { key: 'name', label: '名前順' },
-  { key: 'usageCount', label: '使用件数順' }
+  ...textSortChoices('name', '名前'),
+  ...countSortChoices('usageCount', '件数')
 ];
 
 // 引数を取らないため画面ロードのたびに作り直す必要がない（モジュールレベルの定数で足りる）
@@ -75,38 +83,33 @@ export function PublishersTab() {
     });
 
   const searched = useMemo(
-    () => publishers.filter((p) => matchesMasterSearch(p, search)),
+    () => publishers.filter((p) => matchesMasterSearch(p, search) || matchesRecordId(p.id, search)),
     [publishers, search]
   );
   const { values, filtered, activeCount, chips, setValue, toggleMulti, clear, clearAll } =
     useMasterFilter(searched, PUBLISHER_FILTER_DEFS);
-  const { sorted, sortKey, sortDir, toggleSort } = useTableSort(
+  const { sorted, sortKey, sortDir, setSort } = useTableSort(
     filtered as unknown as Record<string, unknown>[]
   );
   const count = { shown: filtered.length, total: publishers.length };
 
   return (
-    <div
-      className={cn(
-        'h-full pt-5 transition-[padding]',
-        FLUSH_PX_MASTER,
-        filterOpen && MASTER_FILTER_OPEN_INSET
-      )}
-    >
-      <div className='mx-auto flex h-full max-w-5xl flex-col'>
+    <div className={cn('h-full pt-5', FLUSH_PX_MASTER, masterFilterFrame(filterOpen))}>
+      <div className={MASTER_FILTER_CONTENT}>
         <div className='flex-1 min-h-0'>
           <MasterTableLayout
             title='パブリッシャー情報'
             count={count}
             searchValue={search}
             onSearchChange={setSearch}
+            searchPlaceholder={MASTER_SEARCH_PLACEHOLDER}
             onAdd={() => setIsAddOpen(true)}
             sortControl={
               <MasterSortSelect
                 options={SORT_OPTIONS}
                 sortKey={sortKey as string | null}
                 sortDir={sortDir}
-                onToggle={toggleSort}
+                onChange={setSort}
               />
             }
             filterControl={

@@ -10,7 +10,7 @@ describe('SearchInput', () => {
   });
 
   it('Search ボタンが表示される', () => {
-    render(<SearchInput value='' onChange={vi.fn()} />);
+    render(<SearchInput value='' onChange={vi.fn()} onSearch={vi.fn()} />);
     expect(screen.getByRole('button', { name: /検索/ })).toBeInTheDocument();
   });
 
@@ -36,9 +36,10 @@ describe('SearchInput', () => {
     expect(onChange).toHaveBeenCalledWith('漫画');
   });
 
-  it('検索ボタンが表示される', () => {
-    render(<SearchInput value='' onChange={vi.fn()} />);
-    expect(screen.getByRole('button', { name: /検索/ })).toBeInTheDocument();
+  // 入力するだけで絞り込む欄では、押しても何も起きないボタンになる
+  it('onSearch が無ければ、検索はボタンにしない', () => {
+    render(<SearchInput value='漫画' onChange={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /検索/ })).not.toBeInTheDocument();
   });
 
   it('検索ボタンクリックで onSearch が呼ばれる', () => {
@@ -63,6 +64,13 @@ describe('SearchInput', () => {
     render(<SearchInput value='漫画' onChange={vi.fn()} onClear={onClear} />);
     fireEvent.click(screen.getByRole('button', { name: /クリア/ }));
     expect(onClear).toHaveBeenCalled();
+  });
+
+  it('onClear が無くても、× ボタンで文字を消す', () => {
+    const onChange = vi.fn();
+    render(<SearchInput value='漫画' onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: /クリア/ }));
+    expect(onChange).toHaveBeenCalledWith('');
   });
 
   it('Enter キーで onSearch が呼ばれる', () => {

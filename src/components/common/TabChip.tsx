@@ -57,7 +57,7 @@ export function TabChip({
             active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
           )}
         >
-          {count}
+          {count.toLocaleString()}
         </span>
       )}
       {trailing}

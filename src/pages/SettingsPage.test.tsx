@@ -131,6 +131,11 @@ describe('SettingsPage', () => {
       expect(button('見る・聴く')).toHaveAttribute('aria-expanded', 'false');
     });
 
+    it('検索欄は自動入力の対象から外す', () => {
+      renderPage();
+      expect(box()).toHaveAttribute('autocomplete', 'off');
+    });
+
     it('結果を押すとその場所が開く。検索の言葉は残す', async () => {
       const { router } = renderPage();
       await userEvent.type(box(), 'PSD');

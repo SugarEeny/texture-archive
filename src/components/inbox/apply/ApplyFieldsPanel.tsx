@@ -11,7 +11,7 @@ import { NEUTRAL_RELEASE_DATE_LABEL } from '../../../utils/releaseDateLabel';
 
 const BASIC_LABELS: Record<(typeof BASIC_FIELD_KEYS)[number], string> = {
   title: '題名',
-  publisher: 'パブリッシャー',
+  publisher: 'サークル / 作者',
   series: 'シリーズ',
   volNumber: '巻数',
   // 複数プラットフォームの採録を一括反映する画面なので種別が混ざる → 中立語

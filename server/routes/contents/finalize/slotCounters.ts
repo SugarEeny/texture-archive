@@ -23,7 +23,7 @@ export async function countHashTargets(dir: string): Promise<number> {
 }
 
 /** staging に実ファイルがある or keep マニフェストがあるスロット数を数える */
-export function countActiveSlots(slots: unknown[], stagingBase: string): number {
+export function countActiveSlots(slots: readonly unknown[], stagingBase: string): number {
   let count = 0;
   for (let i = 0; i < slots.length; i++) {
     const slot = slots[i] as Record<string, unknown> | null | undefined;

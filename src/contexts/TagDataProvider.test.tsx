@@ -4,7 +4,7 @@ import { useContext } from 'react';
 import { TagDataContext } from './TagDataContext';
 import { TagDataProvider } from './TagDataProvider';
 
-const mockTagCategories = [{ id: 1, name: 'ジャンル' }];
+const mockTagCategories = [{ id: 1, name: 'ジャンル', autoSplit: false }];
 const mockAllTags = [
   {
     id: 1,

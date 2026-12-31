@@ -7,11 +7,14 @@ import { CreatorsEmptyState } from '@/components/inbox/creators/CreatorsEmptySta
 import { CreatorsHeaderBar } from '@/components/inbox/creators/CreatorsHeaderBar';
 import { ErrorBanner } from '@/components/common/ErrorBanner';
 import { InboxStaleBanner } from '@/components/inbox/InboxStaleBanner';
+import { SameCreatorsSection } from '@/components/inbox/creators/same/SameCreatorsSection';
 import { PayeeDetailScreen } from '@/components/inbox/creators/PayeeDetailScreen';
 import { PaymentsFilterDrawer } from '@/components/inbox/creators/PaymentsFilterDrawer';
 import { useCreatorInbox } from '@/hooks/inbox/creators/useCreatorInbox';
+import { useSameCreators } from '@/hooks/inbox/creators/useSameCreators';
 import { useInboxCounts } from '@/hooks/inbox/useInboxCounts';
 import { useInboxDetailView } from '@/hooks/inbox/useInboxDetailView';
+import { useMasterData } from '@/contexts/useMasterData';
 import {
   CREATOR_INBOX_DETAIL_OPTIONS,
   countCreatorKinds,
@@ -104,18 +107,36 @@ function CreatorWorkspace({
  *
  * PC は左＝クリエイターの一覧（340px）、右＝選択した人の詳細。選択・SP での詳細の開閉は
  * `useInboxDetailView`（`?creator=`）。絞り込み（プラットフォーム・未処理の種類・「処理済みも表示」・検索）は
- * ページの state で、一覧は絞らず 1 回取って画面で計算する。右ペインは `key={キー}` で作り直す。
+ * ページの state で、一覧は絞らず 1 回取って画面で計算する。一覧の上の帯は、別々のクリエイターになっている
+ * 同じ人の案内（`SameCreatorsSection`。一覧に居ない人の組も出る）。右ペインは `key={キー}` で作り直す。
  */
 export default function InboxCreatorsPage() {
   const inbox = useCreatorInbox();
   const { reload: reloadCounts } = useInboxCounts();
-  const { reload: reloadList, refresh: refreshList } = inbox;
+  const same = useSameCreators();
+  const { refresh: refreshMaster } = useMasterData();
   const [error, setError] = useState<string | null>(null);
+  // 対応の確定・受け皿の削除で「同じ人かもしれない組」も変わるので、一覧と一緒に取り直す
+  const { reload: reloadInbox, refresh: refreshInbox } = inbox;
+  const { reload: reloadSame } = same;
+  const reloadList = useCallback(() => {
+    reloadInbox();
+    reloadSame();
+  }, [reloadInbox, reloadSame]);
+  const refreshList = useCallback(() => {
+    reloadSame();
+    return refreshInbox();
+  }, [refreshInbox, reloadSame]);
   // 帯の「更新」: 件数も取り直すが、帯を戻すかは一覧の取り直しの結果だけで決める
   const refreshAll = useCallback(() => {
     reloadCounts();
     return refreshList();
   }, [refreshList, reloadCounts]);
+  const handleMerged = () => {
+    reloadInbox();
+    reloadCounts();
+    void refreshMaster();
+  };
   const [filters, setFilters] = useState<CreatorInboxFilterState>({
     platformId: null,
     kinds: [],
@@ -222,6 +243,7 @@ export default function InboxCreatorsPage() {
             kinds={{ counts, selected: kinds, onToggle: toggleKind }}
           />
         </div>
+        <SameCreatorsSection same={same} onMerged={handleMerged} />
         <InboxStaleBanner onRefresh={refreshAll} className='mb-2 lg:w-[340px]' />
         {body}
       </div>

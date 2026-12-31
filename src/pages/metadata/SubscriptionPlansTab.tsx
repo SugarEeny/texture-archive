@@ -8,7 +8,10 @@ import { DeleteConfirmDialog } from '@/components/master/DeleteConfirmDialog';
 import { SubscriptionPlanFormDialog } from '@/components/master/SubscriptionPlanFormDialog';
 import { MasterFilterButton } from '@/components/master/filter/MasterFilterButton';
 import { MasterFilterChips } from '@/components/master/filter/MasterFilterChips';
-import { MASTER_FILTER_OPEN_INSET } from '@/components/master/filter/MasterFilterDrawer';
+import {
+  MASTER_FILTER_CONTENT,
+  masterFilterFrame
+} from '@/components/master/filter/masterFilterFrame';
 import { useSubscriptionPlans } from '@/hooks/useSubscriptionPlans';
 import { useMasterEditDelete } from '@/hooks/useMasterEditDelete';
 import { usePlatforms } from '@/hooks/usePlatforms';
@@ -22,11 +25,13 @@ import { creatorDisplayLabel } from '@/utils/creatorDisplayLabel';
 import { buildPlanFilterDefs } from '@/utils/masterFilter/defs/planFilters';
 import { cn } from '@/lib/utils';
 import { includesMatch } from '@/utils/kanaMatch';
+import { MASTER_SEARCH_PLACEHOLDER, matchesRecordId } from '@/utils/masterListFilter';
+import { countSortChoices, textSortChoices } from '@/utils/masterSort';
 
 const SORT_OPTIONS = [
-  { key: 'name', label: '名前順' },
-  { key: 'tier', label: 'Tier 順' },
-  { key: 'usageCount', label: '使用件数順' }
+  ...textSortChoices('name', '名前'),
+  ...textSortChoices('tier', 'Tier '),
+  ...countSortChoices('usageCount', '件数')
 ];
 
 export function SubscriptionPlansTab() {
@@ -63,7 +68,7 @@ export function SubscriptionPlansTab() {
   );
 
   const searched = useMemo(
-    () => plans.filter((p) => includesMatch(p.name, search)),
+    () => plans.filter((p) => includesMatch(p.name, search) || matchesRecordId(p.id, search)),
     [plans, search]
   );
   const filterDefs = useMemo(
@@ -76,33 +81,28 @@ export function SubscriptionPlansTab() {
   );
   const { values, filtered, activeCount, chips, setValue, toggleMulti, clear, clearAll } =
     useMasterFilter(searched, filterDefs);
-  const { sorted, sortKey, sortDir, toggleSort } = useTableSort(
+  const { sorted, sortKey, sortDir, setSort } = useTableSort(
     filtered as unknown as Record<string, unknown>[]
   );
   const count = { shown: filtered.length, total: plans.length };
 
   return (
-    <div
-      className={cn(
-        'h-full pt-5 transition-[padding]',
-        FLUSH_PX_MASTER,
-        filterOpen && MASTER_FILTER_OPEN_INSET
-      )}
-    >
-      <div className='mx-auto flex h-full max-w-5xl flex-col'>
+    <div className={cn('h-full pt-5', FLUSH_PX_MASTER, masterFilterFrame(filterOpen))}>
+      <div className={MASTER_FILTER_CONTENT}>
         <div className='flex-1 min-h-0'>
           <MasterTableLayout
             title='サブスクプラン情報'
             count={count}
             searchValue={search}
             onSearchChange={setSearch}
+            searchPlaceholder={MASTER_SEARCH_PLACEHOLDER}
             onAdd={() => setIsAddOpen(true)}
             sortControl={
               <MasterSortSelect
                 options={SORT_OPTIONS}
                 sortKey={sortKey as string | null}
                 sortDir={sortDir}
-                onToggle={toggleSort}
+                onChange={setSort}
               />
             }
             filterControl={

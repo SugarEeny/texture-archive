@@ -40,6 +40,11 @@ describe('formatSize', () => {
     expect(formatSize(1024 * 1024 * 1024)).toBe('1.00 GB');
     expect(formatSize(2.5 * 1024 * 1024 * 1024)).toBe('2.50 GB');
   });
+
+  it('TB表示', () => {
+    expect(formatSize(1024 ** 4 - 1)).toBe('1024.00 GB');
+    expect(formatSize(2.57 * 1024 ** 4)).toBe('2.57 TB');
+  });
 });
 
 describe('isImageFile', () => {

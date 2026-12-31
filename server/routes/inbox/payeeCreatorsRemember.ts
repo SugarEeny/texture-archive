@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { PrismaClient } from '../../helpers/prismaClient';
 import { asyncHandler } from '../../helpers/asyncHandler';
 import { HttpError } from '../../helpers/HttpError';
+import { linkAndReflectAccounts } from '../../helpers/inbox/accounts/linkAccounts';
 import {
   reflectPlansAfterImport,
   reflectProfilesAfterImport
@@ -73,6 +74,7 @@ export function registerPayeeCreatorRememberRoutes(
         });
         await reflectPlansAfterImport(db, dataDir, creatorId);
         await reflectProfilesAfterImport(db, dataDir, creatorId);
+        await linkAndReflectAccounts(db, dataDir);
       }
       res.json(result);
     })

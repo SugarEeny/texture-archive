@@ -78,6 +78,44 @@ describe('useMasterFilter', () => {
     expect(result.current.activeCount).toBe(0);
   });
 
+  it('toggleMulti の exclude は除外へ入れ、もう一度で外す', () => {
+    const { result } = renderHook(() => useMasterFilter(items, defs));
+    act(() => result.current.toggleMulti('roles', 'writer', 'exclude'));
+    expect(result.current.filtered.map((item) => item.id)).toEqual(['1']);
+    expect(result.current.activeCount).toBe(1);
+    act(() => result.current.toggleMulti('roles', 'writer', 'exclude'));
+    expect(result.current.values).toEqual({});
+  });
+
+  it('含むと除外の両方には入らない（反対側へ移る）', () => {
+    const { result } = renderHook(() => useMasterFilter(items, defs));
+    act(() => result.current.toggleMulti('roles', 'writer'));
+    act(() => result.current.toggleMulti('roles', 'writer', 'exclude'));
+    expect(result.current.values.roles).toEqual({ kind: 'multi', ids: [], excludeIds: ['writer'] });
+    act(() => result.current.toggleMulti('roles', 'writer', 'include'));
+    expect(result.current.values.roles).toEqual({ kind: 'multi', ids: ['writer'] });
+  });
+
+  it('候補の付け外しで AND の指定は変わらない', () => {
+    const { result } = renderHook(() => useMasterFilter(items, defs));
+    act(() => result.current.setValue('roles', { kind: 'multi', ids: [], match: 'and' }));
+    expect(result.current.activeCount).toBe(0);
+    act(() => result.current.toggleMulti('roles', 'illustrator'));
+    act(() => result.current.toggleMulti('roles', 'writer'));
+    expect(result.current.filtered.map((item) => item.id)).toEqual(['3']);
+  });
+
+  it('clear は含む・除外のチップごとに片方だけ消す', () => {
+    const both = { kind: 'multi', ids: ['illustrator'], excludeIds: ['writer'] } as const;
+    const { result } = renderHook(() => useMasterFilter(items, defs));
+    act(() => result.current.setValue('roles', both));
+    act(() => result.current.clear('roles', true));
+    expect(result.current.values.roles).toEqual({ kind: 'multi', ids: ['illustrator'] });
+    act(() => result.current.setValue('roles', both));
+    act(() => result.current.clear('roles'));
+    expect(result.current.values.roles).toEqual({ kind: 'multi', ids: [], excludeIds: ['writer'] });
+  });
+
   it('clear は指定したキーだけ消す', () => {
     const { result } = renderHook(() => useMasterFilter(items, defs));
     act(() => {

@@ -70,6 +70,7 @@ beforeEach(() => {
       basis: 'created',
       hideOpened: true
     }),
+    getTagOrderSetting: async () => ({ order: 'usage' }),
     getBookmarkListPlaybackSetting: async () => ({
       point: 'seconds',
       pointSeconds: 10,

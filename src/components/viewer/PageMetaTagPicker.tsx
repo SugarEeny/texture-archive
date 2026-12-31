@@ -2,6 +2,7 @@ import { RotateCcw } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { cn } from '@/lib/utils';
 import { useTagData } from '../../contexts/useTagData';
+import { useOrderedTags } from '../../hooks/useOrderedTags';
 import { TagCategoryBrowser } from '../common/TagCategoryBrowser';
 import { TagSelectedPanel } from '../add-purchase/TagSelectedPanel';
 import type { TagSuggestion } from '../../services/api';
@@ -23,9 +24,10 @@ export function PageMetaTagPicker({ tags, onAdd, onRemove, isModified, onReset }
 
   const selectedIds = new Set(tags.map((t) => t.id).filter(Boolean) as number[]);
 
+  const orderedTags = useOrderedTags(allTags);
   const suggestions = useMemo(() => {
     const selectedNames = new Set(tags.map((t) => t.name));
-    return allTags
+    return orderedTags
       .filter((t) => !selectedNames.has(t.name))
       .filter((t) =>
         selectedCategoryId === undefined
@@ -33,9 +35,8 @@ export function PageMetaTagPicker({ tags, onAdd, onRemove, isModified, onReset }
           : selectedCategoryId === null
             ? t.categoryId === null
             : t.categoryId === selectedCategoryId
-      )
-      .sort((a, b) => b.usageCount - a.usageCount);
-  }, [allTags, tags, selectedCategoryId]);
+      );
+  }, [orderedTags, tags, selectedCategoryId]);
 
   const categories = [
     { id: undefined as number | null | undefined, name: '全て' },

@@ -25,7 +25,7 @@ export function DiffGroupBulkTaskPanel({ label, icon, description }: BulkTaskMet
 
   const footer = s.running ? (
     <BulkTaskRunningFooter
-      label='走査しています'
+      label='スキャンしています'
       done={s.done}
       total={s.total}
       detail={s.detail}
@@ -39,7 +39,7 @@ export function DiffGroupBulkTaskPanel({ label, icon, description }: BulkTaskMet
         {s.message !== null && <span className='text-xs text-muted-foreground'>{s.message}</span>}
         {s.error !== null && <span className='text-xs text-destructive'>{s.error}</span>}
         <Button disabled={!s.canStart} onClick={s.start}>
-          走査を始める
+          スキャンを始める
         </Button>
       </div>
     </div>

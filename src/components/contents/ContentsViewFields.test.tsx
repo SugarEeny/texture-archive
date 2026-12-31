@@ -145,6 +145,25 @@ describe('ContentsViewFields: サムネイルの表示方法', () => {
     expect(getContentsView().thumbnailFit).toBe('contain');
   });
 
+  it.each([['card'], ['tile'], ['list'], ['compact']] as const)(
+    '%s でも切り抜く位置を選べて、選ぶとストアに届く',
+    async (viewMode) => {
+      renderFields();
+      selectViewMode(viewMode);
+      expect(screen.getByRole('radio', { name: /^中央/ })).toBeChecked();
+      await userEvent.click(screen.getByRole('radio', { name: /^上/ }));
+
+      expect(getContentsView().thumbnailPosition).toBe('top');
+    }
+  );
+
+  it('「全体を表示」のときは、切り抜く位置を出さない', async () => {
+    renderFields();
+    await userEvent.click(screen.getByRole('radio', { name: /全体を表示/ }));
+
+    expect(screen.queryByText('切り抜く位置')).not.toBeInTheDocument();
+  });
+
   it.each([['list'], ['compact']] as const)(
     '%s 選択中でもサムネイルの表示方法は表示され続ける',
     (viewMode) => {

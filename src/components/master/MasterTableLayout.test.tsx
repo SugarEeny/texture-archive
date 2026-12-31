@@ -119,49 +119,6 @@ describe('MasterTableLayout', () => {
     expect(screen.getByTestId('sort-ctrl')).toBeInTheDocument();
   });
 
-  it('onFilter を渡すとフィルターボタンが表示される', () => {
-    render(
-      <MasterTableLayout searchValue='' onSearchChange={vi.fn()} onAdd={vi.fn()} onFilter={vi.fn()}>
-        <div />
-      </MasterTableLayout>
-    );
-    expect(screen.getByRole('button', { name: '絞り込み' })).toBeInTheDocument();
-  });
-
-  it('activeFilterLabel がある場合フィルターボタンにラベルが表示される', () => {
-    render(
-      <MasterTableLayout
-        searchValue=''
-        onSearchChange={vi.fn()}
-        onAdd={vi.fn()}
-        onFilter={vi.fn()}
-        activeFilterLabel='ジャンル'
-        onFilterClear={vi.fn()}
-      >
-        <div />
-      </MasterTableLayout>
-    );
-    expect(screen.getByText('ジャンル')).toBeInTheDocument();
-  });
-
-  it('activeFilterLabel があるとき × ボタンで onFilterClear が呼ばれる', async () => {
-    const onFilterClear = vi.fn();
-    render(
-      <MasterTableLayout
-        searchValue=''
-        onSearchChange={vi.fn()}
-        onAdd={vi.fn()}
-        onFilter={vi.fn()}
-        activeFilterLabel='ジャンル'
-        onFilterClear={onFilterClear}
-      >
-        <div />
-      </MasterTableLayout>
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'フィルター解除' }));
-    expect(onFilterClear).toHaveBeenCalledOnce();
-  });
-
   it('actions スロットを絞り込みと追加の間に描く', () => {
     render(
       <MasterTableLayout

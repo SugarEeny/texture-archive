@@ -126,6 +126,24 @@ describe('parseTagRow の変更セル', () => {
     );
   });
 
+  // 衣装のタグは、対象のキャラの分だけ `キャラ(衣装)` を別名に持つ。1 作品で 100 個を超える
+  it('別名は 500 個まで通し、501 個は弾く', () => {
+    const snapshot = snapshotOf([tag()]);
+    const aliases = Array.from({ length: 501 }, (_, i) => `キャラ${i}(水着)`);
+    const parse = (names: string[]) =>
+      parseTagRow(row({ id: '1', aliases: names.join('|') }), snapshot);
+
+    const accepted = parse(aliases.slice(0, 500));
+    expect(accepted.errors).toEqual([]);
+    expect(accepted.draft?.aliases).toHaveLength(500);
+
+    const rejected = parse(aliases);
+    expect(rejected.errors).toEqual([
+      { line: 2, column: 'aliases', message: '別名が多すぎます（上限500個）' }
+    ]);
+    expect(rejected.draft).toBeNull();
+  });
+
   it('空セルはクリアとして読む', () => {
     const existing = tag({ aliases: ['えすえふ'] });
     const snapshot = snapshotOf([existing]);

@@ -154,6 +154,8 @@ data/dashboards.json
 
 tasks/
 tmp/*
+# タグの CSV の受け渡し用（本番のデータが入る）
+docs/csvTest/
 
 # 公開してはいけない語の一覧（本名・個人のメールなど）
 .public-export-denywords

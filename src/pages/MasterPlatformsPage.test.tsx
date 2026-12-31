@@ -122,7 +122,7 @@ describe('MasterPlatformsPage', () => {
 
   it('検索で一覧がフィルタリングされる', async () => {
     await renderPage();
-    const input = screen.getByPlaceholderText('キーワードで絞り込み');
+    const input = screen.getByPlaceholderText('キーワード・ID で絞り込み');
     await userEvent.type(input, 'ストア');
     expect(screen.getByText('サンプルストアA')).toBeInTheDocument();
     expect(screen.queryByText('サンプルサブスクB')).not.toBeInTheDocument();
@@ -134,11 +134,19 @@ describe('MasterPlatformsPage', () => {
     expect(screen.getByText('プラットフォームを追加')).toBeInTheDocument();
   });
 
-  it('行をクリックすると編集モーダルが開く', async () => {
+  it('行をクリックすると編集モーダルが開き、その行の ID が出る', async () => {
     await renderPage();
     await userEvent.click(getRowButton('サンプルストアA'));
     expect(screen.getByText('プラットフォームを編集')).toBeInTheDocument();
     expect(screen.getByDisplayValue('サンプルストアA')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ID 1 をコピー' })).toBeInTheDocument();
+  });
+
+  it('検索欄に ID を入れると、その ID の行だけが残る', async () => {
+    await renderPage();
+    await userEvent.type(screen.getByPlaceholderText('キーワード・ID で絞り込み'), '2');
+    expect(getRowButton('サンプルサブスクB')).toBeInTheDocument();
+    expect(screen.queryByText('サンプルストアA')).not.toBeInTheDocument();
   });
 
   it('一覧の行に「編集」「削除」ボタンは出ない（行が 1 つのボタン）', async () => {
@@ -328,11 +336,11 @@ describe('MasterPlatformsPage（ドロワーの絞り込み）', () => {
 
     expect(screen.getByText('サンプルサブスクB')).toBeInTheDocument();
     expect(screen.queryByText('サンプルストアA')).not.toBeInTheDocument();
-    expect(screen.getByText('種類: サブスクリプション')).toBeInTheDocument();
 
     // ヘッダー下のチップはドロワーの外側にあり、開いている間の外側クリックは
     // capture で握り潰される仕様（MasterFilterButton）。先にドロワーを閉じる
     await user.keyboard('{Escape}');
+    expect(screen.getByText('種類: サブスクリプション')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '「種類: サブスクリプション」を外す' }));
     expect(screen.getByText('サンプルストアA')).toBeInTheDocument();
   });
@@ -361,18 +369,22 @@ describe('MasterPlatformsPage（ドロワーの絞り込み）', () => {
     expect(screen.queryByText(/プラットフォームは登録されていません/)).not.toBeInTheDocument();
   });
 
-  it('ドロワーを開いている間だけルートに余白のクラスが付く', async () => {
+  it('ドロワーを開いている間だけ一覧を左へ寄せる（一覧の列のクラスは変わらない）', async () => {
     const user = userEvent.setup();
     const { container } = await act(async () => render(<MasterPlatformsPage />));
     await screen.findByText('サンプルストアA');
     const root = container.firstElementChild as HTMLElement;
-    expect(root.className).not.toContain('lg:pr-118');
+    const content = root.firstElementChild as HTMLElement;
+    const contentClass = content.className;
+    expect(contentClass).toContain('shrink-0');
+    expect(root.className).not.toContain('lg:after:basis-110');
 
     await user.click(screen.getByRole('button', { name: '絞り込み' }));
-    expect(root.className).toContain('lg:pr-118');
+    expect(root.className).toContain('lg:after:basis-110');
+    expect(content.className).toBe(contentClass);
 
     await user.keyboard('{Escape}');
-    expect(root.className).not.toContain('lg:pr-118');
+    expect(root.className).not.toContain('lg:after:basis-110');
   });
 });
 

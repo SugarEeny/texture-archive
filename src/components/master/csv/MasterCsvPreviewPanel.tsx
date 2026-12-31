@@ -1,5 +1,7 @@
 import { TriangleAlert, CircleAlert } from 'lucide-react';
 import type { MasterCsvPlanDto, MasterCsvRowError } from '@/types/masterCsv';
+import { MasterCsvDiffTable } from './MasterCsvDiffTable';
+import { MasterCsvSkippedList } from './MasterCsvSkippedList';
 
 /**
  * 下見の結果。**実際に変わる行だけ**を旧→新で並べる。
@@ -53,7 +55,8 @@ function IssueList({ items, tone }: { items: MasterCsvRowError[]; tone: 'error' 
 }
 
 function SummaryRow({ plan }: Props) {
-  const total = plan.summary.created + plan.summary.updated + plan.summary.unchanged;
+  const total =
+    plan.summary.created + plan.summary.updated + plan.summary.unchanged + plan.skipped.length;
   return (
     <div className='flex flex-wrap items-center gap-x-4 gap-y-1 text-sm'>
       <span>
@@ -62,6 +65,11 @@ function SummaryRow({ plan }: Props) {
       <span>
         更新 <b className='text-primary'>{plan.summary.updated}</b>
       </span>
+      {plan.skipped.length > 0 && (
+        <span>
+          スキップ <b className='text-primary'>{plan.skipped.length}</b>
+        </span>
+      )}
       <span className='text-muted-foreground'>変更なし {plan.summary.unchanged}</span>
       {plan.summary.untouched > 0 && (
         <span className='text-muted-foreground'>
@@ -95,52 +103,6 @@ function ColumnCounts({ plan }: Props) {
   );
 }
 
-function DiffTable({ plan }: Props) {
-  if (plan.diffs.length === 0) {
-    return <p className='text-sm text-muted-foreground'>変更はありません。</p>;
-  }
-  return (
-    <div className='overflow-x-auto rounded-lg border border-border'>
-      <table className='w-full min-w-[32rem] text-xs'>
-        <thead className='bg-muted text-muted-foreground'>
-          <tr>
-            <th className='px-2 py-1.5 text-left font-medium'>行</th>
-            <th className='px-2 py-1.5 text-left font-medium'>対象</th>
-            <th className='px-2 py-1.5 text-left font-medium'>列</th>
-            <th className='px-2 py-1.5 text-left font-medium'>変更</th>
-          </tr>
-        </thead>
-        <tbody className='divide-y divide-border'>
-          {plan.diffs.map((row) =>
-            row.fields.map((field, i) => (
-              <tr key={`${row.line}-${field.column}`}>
-                {i === 0 && (
-                  <>
-                    <td className='px-2 py-1.5 align-top' rowSpan={row.fields.length}>
-                      {row.line}
-                    </td>
-                    <td className='px-2 py-1.5 align-top' rowSpan={row.fields.length}>
-                      {row.id === null ? '（新規）' : row.label}
-                    </td>
-                  </>
-                )}
-                <td className='px-2 py-1.5 text-muted-foreground'>{field.column}</td>
-                <td className='px-2 py-1.5'>
-                  <span className='text-muted-foreground line-through'>
-                    {field.before || '（空）'}
-                  </span>
-                  <span className='mx-1.5'>→</span>
-                  <span>{field.after || '（空）'}</span>
-                </td>
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 export function MasterCsvPreviewPanel({ plan }: Props) {
   return (
     <div className='flex flex-col gap-3'>
@@ -153,7 +115,8 @@ export function MasterCsvPreviewPanel({ plan }: Props) {
       )}
       <IssueList items={plan.errors} tone='error' />
       <IssueList items={plan.warnings} tone='warning' />
-      <DiffTable plan={plan} />
+      <MasterCsvSkippedList rows={plan.skipped} />
+      <MasterCsvDiffTable diffs={plan.diffs} />
       {plan.diffTruncated > 0 && (
         <p className='text-xs text-muted-foreground'>
           ほか {plan.diffTruncated} 行の変更があります。

@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import type { PlatformDomainsApi } from '@/hooks/usePlatformDomains';
 
@@ -6,7 +7,14 @@ interface Props {
   /** 必要なぶんだけ narrow して受け取る（dirty / 送信内容はダイアログ側の関心） */
   state: Pick<
     PlatformDomainsApi,
-    'domains' | 'pending' | 'setPending' | 'addPending' | 'removeDomain' | 'isValid'
+    | 'domains'
+    | 'pending'
+    | 'setPending'
+    | 'addPending'
+    | 'removeDomain'
+    | 'widerDomains'
+    | 'widenTo'
+    | 'isValid'
   >;
 }
 
@@ -20,6 +28,7 @@ interface Props {
  */
 export function PlatformDomainsPanel({ state }: Props) {
   const { domains, pending, setPending, addPending, removeDomain, isValid } = state;
+  const { widerDomains, widenTo } = state;
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key !== 'Enter') return;
@@ -63,6 +72,20 @@ export function PlatformDomainsPanel({ state }: Props) {
           ドメインとして解釈できません
         </p>
       )}
+      {widerDomains.map((domain) => (
+        <p key={domain} className='mt-1 text-xs text-muted-foreground'>
+          人ごとにサブドメインが変わるサイトなら、
+          <Button
+            type='button'
+            variant='link'
+            className='h-auto max-w-full whitespace-normal p-0 text-left text-xs [overflow-wrap:anywhere]'
+            onClick={() => widenTo(domain)}
+          >
+            {domain} に広げる
+          </Button>
+          と、ほかの人のページも判定されます
+        </p>
+      ))}
       <p className='mt-1 text-xs text-muted-foreground'>
         登録したドメインのリンクは、このプラットフォームとして自動で判定されます
       </p>

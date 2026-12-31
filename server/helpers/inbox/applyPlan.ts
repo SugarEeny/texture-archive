@@ -7,6 +7,7 @@ import {
   type PlannedRow
 } from './applyPlanTypes';
 import { planRow, resolveRow } from './planRow';
+import { loadProvisionalValues, resolveProvisional } from './provisionalValues';
 
 // 一括反映の材料を DB から引き、行ごとの計画（planRow.ts）へ渡す。**何も書かない。**
 
@@ -72,8 +73,8 @@ export async function buildApplyPlan(
     db.tag.findMany({ select: { id: true, title: true } }),
     db.creatorType.findMany({ select: { id: true } })
   ]);
-  // **鍵の組を OR で並べない。** 1 行につき 2 変数を積むので、500 行で SQLite の
-  // 変数上限（既定 999）に当たって実行時に落ちる。2 つの IN で superset を引き、
+  // **鍵の組を OR で並べない。** 行の数だけ条件の式が深くなり、約 1,000 行で SQLite の
+  // 式の深さの上限に当たって実行時に落ちる。2 つの IN で superset を引き、
   // 完全一致だけ採る（`linkedContents.ts` の findLinkedContents と同じ手）
   const contents = await db.content.findMany({
     where: {
@@ -88,6 +89,10 @@ export async function buildApplyPlan(
     contents
       .filter((c) => wanted.has(`${c.platformId}\0${c.externalId}`))
       .map((c) => [`${c.platformId}\0${c.externalId}`, c])
+  );
+  const provisionalById = await loadProvisionalValues(
+    db,
+    [...byKey.values()].map((c) => c.id)
   );
   const masters = {
     knownTags: knownTags.map((t) => ({ id: t.id, name: t.title })),
@@ -124,7 +129,9 @@ export async function buildApplyPlan(
       });
       continue;
     }
-    planned.push(planRow(row, content, resolved, masters, options));
+    const stored = provisionalById.get(content.id);
+    const provisional = await resolveProvisional(db, content, stored, resolved);
+    planned.push(planRow(row, content, resolved, masters, options, provisional));
   }
   return planned;
 }

@@ -135,4 +135,14 @@ describe('usePlatforms', () => {
     });
     expect(mockRefresh).toHaveBeenCalledTimes(3);
   });
+
+  it('refresh（アイコンの差し替え・統合の後）でも master-data を取り直す', async () => {
+    const { result } = renderHook(() => usePlatforms());
+    await act(async () => {});
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(api.getPlatforms).toHaveBeenCalledTimes(2);
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+  });
 });

@@ -62,7 +62,7 @@ export function useDiffGroupScan() {
         refresh();
       })
       .catch((e: unknown) =>
-        setError(e instanceof Error ? e.message : '差分グループの走査を開始できませんでした')
+        setError(e instanceof Error ? e.message : '差分グループのスキャンを開始できませんでした')
       )
       .finally(() => setBusy(false));
   }, [busy, includeEdited, refresh]);
@@ -75,7 +75,7 @@ export function useDiffGroupScan() {
     cancelTask(DIFF_GROUP_SCAN_TASK_ID)
       .then(() => refresh())
       .catch((e: unknown) =>
-        setError(e instanceof Error ? e.message : '差分グループの走査を中断できませんでした')
+        setError(e instanceof Error ? e.message : '差分グループのスキャンを中断できませんでした')
       )
       .finally(() => setBusy(false));
   }, [busy, cancelTask, refresh]);

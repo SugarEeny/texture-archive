@@ -39,7 +39,9 @@ const defaultProps = {
   onApply: vi.fn().mockResolvedValue(makePreview())
 };
 
-async function renderDialog(props: Partial<typeof defaultProps> = {}) {
+async function renderDialog(
+  props: Partial<typeof defaultProps & { initialToId: number; layer: 'stacked' }> = {}
+) {
   const merged = { ...defaultProps, ...props };
   await act(async () => {
     render(<EntityMergeDialog {...merged} />);
@@ -120,6 +122,20 @@ describe('EntityMergeDialog', () => {
     expect(await screen.findByRole('button', { name: '統合する' })).toBeEnabled();
   });
 
+  it('ボタンはスクロールする本文の外に残り、下見の件数は見える位置まで動かす', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    await renderDialog();
+    await selectCandidate('山田太郎');
+    scroll.mockClear();
+    await userEvent.click(previewButton());
+    expect(applyButton()).toBeEnabled();
+    const body = screen.getByTestId('modal-scroll-body');
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(body).toContainElement(scroll.mock.instances[0] as unknown as HTMLElement);
+    expect(body).not.toContainElement(applyButton());
+    scroll.mockRestore();
+  });
+
   it('下見が失敗（409 等）すると「統合する」は無効のままエラーが出る', async () => {
     const onPreview = vi.fn().mockRejectedValue(new Error('同じ名前の購読プランが両方にあります'));
     await renderDialog({ onPreview });
@@ -178,5 +194,18 @@ describe('EntityMergeDialog', () => {
         checked: true
       })
     ).toBeInTheDocument();
+  });
+});
+
+describe('EntityMergeDialog: 相手が決まっている入口', () => {
+  it('相手を選んだ状態で開き、件数を確認するまでは統合できない', async () => {
+    const { onPreview } = await renderDialog({ initialToId: OTHER.id, layer: 'stacked' });
+    expect(candidateGroup().getByRole('radio', { name: OTHER.name })).toBeChecked();
+    expect(applyButton()).toBeDisabled();
+    expect(screen.getByTestId('unified-modal-viewport')).toHaveClass('z-[74]');
+
+    await userEvent.click(previewButton());
+    expect(onPreview).toHaveBeenLastCalledWith({ fromId: FROM.id, toId: OTHER.id, keepName: 'to' });
+    expect(applyButton()).toBeEnabled();
   });
 });

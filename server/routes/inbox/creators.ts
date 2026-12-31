@@ -4,6 +4,7 @@ import type { PrismaClient } from '../../helpers/prismaClient';
 import { asyncHandler } from '../../helpers/asyncHandler';
 import { HttpError } from '../../helpers/HttpError';
 import { logger } from '../../helpers/logger';
+import { linkAndReflectAccounts } from '../../helpers/inbox/accounts/linkAccounts';
 import { applyPlanReflection } from '../../helpers/inbox/plans/applyPlanReflection';
 import { syncPlanBanners } from '../../helpers/inbox/plans/syncPlanBanners';
 import { reflectProfileRow } from '../../helpers/inbox/creatorProfiles/reflectCreatorProfiles';
@@ -117,6 +118,7 @@ export function registerCreatorInboxRoutes(router: Router, db: PrismaClient, dat
         adult: reflection.adult,
         linksAdded: reflection.links.added
       };
+      await linkAndReflectAccounts(db, dataDir);
       const body: CreatorConfirmResponse = {
         outcome,
         plans: planResult,

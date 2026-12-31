@@ -7,7 +7,7 @@ import { useTagCacheInvalidation } from './useTagCacheInvalidation';
 import { useFilterTagData, resetFilterTagDataForTest } from './useFilterTagData';
 import { setCache, isStale, clearAllCache, subscribeToCacheInvalidation } from './useContentsCache';
 
-const mockTagCategories = [{ id: 1, name: 'ジャンル' }];
+const mockTagCategories = [{ id: 1, name: 'ジャンル', autoSplit: false }];
 const mockAllTags = [
   {
     id: 1,

@@ -3,7 +3,7 @@
  *        情報（ルールのタグ名）を返す。優先順位は 一時上書き > タグルール > 保存済みの既定値。
  * 利用元: useViewerOrchestrator（→ ViewerBody / ViewerSettingsDialog）
  * 依存: useViewerImageCommon / imageInterpolation (resolveInterpolation) /
- *       useImageRenderingRef / utils/tagUtils (formatTagName)
+ *       useImageRenderingRef / useTagLabel
  * 注意:
  *   - **設定は自分で取得する**（`useViewerImageCommon` 経由）。`ContentsReadPage` →
  *     `ViewerBody` の props を増やさないため。GET は in-flight キャッシュで畳まれる。
@@ -15,7 +15,7 @@
  *     ユーザーの一時変更を保存値で踏む（docs/patterns.md「外部ストアのソース切替」）。
  */
 import { useState } from 'react';
-import { formatTagName } from '../../utils/tagUtils';
+import { useTagLabel } from '../useTagLabel';
 import { resolveInterpolation, type InterpolationTag } from './imageInterpolation';
 import { useViewerImageCommon } from './useViewerImageCommon';
 import { useImageRenderingRef } from './useImageRenderingRef';
@@ -39,6 +39,7 @@ interface Params {
 
 export function useImageInterpolation({ contentId, tags }: Params): ImageInterpolationState {
   const imageCommon = useViewerImageCommon();
+  const tagLabel = useTagLabel();
   const [override, setOverride] = useState<{ contentId: number; mode: ImageInterpolation } | null>(
     null
   );
@@ -49,10 +50,7 @@ export function useImageInterpolation({ contentId, tags }: Params): ImageInterpo
   const mode = activeOverride ?? resolved.mode;
 
   // ルールが実際に効いているときだけ出どころを示す（上書き中は「自動適用中」ではないため出さない）
-  const ruleTagLabel =
-    activeOverride === null && resolved.tag
-      ? formatTagName(resolved.tag.name, resolved.tag.primaryParentTitle)
-      : null;
+  const ruleTagLabel = activeOverride === null && resolved.tag ? tagLabel(resolved.tag) : null;
 
   const imgRef = useImageRenderingRef(mode);
 

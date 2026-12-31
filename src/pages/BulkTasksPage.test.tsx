@@ -53,6 +53,6 @@ describe('BulkTasksPage', () => {
   it('登録表のカードが 2 枚（ComicInfo + 差分グループ）並ぶ', async () => {
     render(<BulkTasksPage />);
     expect(await screen.findByText('ComicInfo.xml の一括書き込み')).toBeInTheDocument();
-    expect(await screen.findByText('差分グループの走査')).toBeInTheDocument();
+    expect(await screen.findByText('差分グループのスキャン')).toBeInTheDocument();
   });
 });

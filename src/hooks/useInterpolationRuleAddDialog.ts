@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTagData } from '../contexts/useTagData';
-import { formatTagName } from '../utils/tagUtils';
+import { useOrderedTags } from './useOrderedTags';
+import { useTagLabel } from './useTagLabel';
 import type { TagSuggestion } from '../services/api';
 import type { ImageInterpolation, ImageInterpolationRule } from '../types/viewer';
 
@@ -18,6 +19,7 @@ interface Params {
  */
 export function useInterpolationRuleAddDialog({ onAdd, onDone }: Params) {
   const { allTags, tagCategories } = useTagData();
+  const tagLabel = useTagLabel();
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null | undefined>(
     undefined
   );
@@ -35,19 +37,17 @@ export function useInterpolationRuleAddDialog({ onAdd, onDone }: Params) {
     [tagCategories]
   );
 
+  const orderedTags = useOrderedTags(allTags);
   const suggestions = useMemo(
     () =>
-      allTags
-        .filter((t) =>
-          selectedCategoryId === undefined
-            ? true
-            : selectedCategoryId === null
-              ? t.categoryId === null
-              : t.categoryId === selectedCategoryId
-        )
-        // よく使うタグほど上に出す（ルールを付けたいのは大抵よく使うタグ）
-        .sort((a, b) => b.usageCount - a.usageCount),
-    [allTags, selectedCategoryId]
+      orderedTags.filter((t) =>
+        selectedCategoryId === undefined
+          ? true
+          : selectedCategoryId === null
+            ? t.categoryId === null
+            : t.categoryId === selectedCategoryId
+      ),
+    [orderedTags, selectedCategoryId]
   );
 
   const submit = () => {
@@ -55,7 +55,7 @@ export function useInterpolationRuleAddDialog({ onAdd, onDone }: Params) {
     onAdd({
       tagId: selectedTag.id,
       // 表示名はここで固める。タグが後で消えても行の見出しを出せるようにするため
-      tagTitle: formatTagName(selectedTag.name, selectedTag.primaryParentTitle),
+      tagTitle: tagLabel(selectedTag),
       interpolation
     });
     onDone();

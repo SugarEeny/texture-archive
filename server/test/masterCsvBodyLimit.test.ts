@@ -13,6 +13,7 @@ import express from 'express';
 import { errorHandler } from '../middleware/errorHandler';
 import { MASTER_CSV_LIMITS } from '../helpers/masterCsv/dto';
 import { HttpError } from '../helpers/HttpError';
+import { mountJsonParsers } from '../helpers/jsonBodyParsers';
 
 /** 既定の 100kb を超え、4mb には収まるボディ。1000 タグ規模の CSV と同じ桁 */
 const BIG = `id,title\r\n${'1,あ\r\n'.repeat(70 * 1024)}`;
@@ -64,6 +65,20 @@ describe('マスタ CSV のボディ配線', () => {
     const res = await request(buildApp(true)).post('/api/master-csv/tags/preview').send();
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/text\/csv/);
+  });
+
+  it('選んだ行の書き出しは、数万件の ID（100kb 超の JSON）でも届く', async () => {
+    const app = express();
+    mountJsonParsers(app);
+    app.use(express.json());
+    app.post('/api/master-csv/:kind/export', (req, res) => {
+      res.json({ count: req.body.ids.length });
+    });
+    app.use(errorHandler);
+    const ids = Array.from({ length: 50_000 }, (_, i) => 1_000_000 + i);
+    const res = await request(app).post('/api/master-csv/tags/export').send({ ids });
+    expect(res.status).toBe(200);
+    expect(res.body.count).toBe(50_000);
   });
 
   it('上限の宣言は 4mb', () => {

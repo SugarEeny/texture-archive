@@ -5,8 +5,8 @@ import { TagFormDialog } from './TagFormDialog';
 import type { TagCategoryWithCount, TagDetail } from '@/services/api';
 
 const makeCategories = (): TagCategoryWithCount[] => [
-  { id: 1, name: 'キャラクター', tagCount: 5 },
-  { id: 2, name: 'ジャンル', tagCount: 3 }
+  { id: 1, name: 'キャラクター', autoSplit: false, tagCount: 5 },
+  { id: 2, name: 'ジャンル', autoSplit: false, tagCount: 3 }
 ];
 
 const makeTags = (): TagDetail[] => [
@@ -49,6 +49,32 @@ describe('TagFormDialog', () => {
       render(<TagFormDialog {...defaultProps} open={false} />);
     });
     expect(screen.queryByText('タグを追加')).not.toBeInTheDocument();
+  });
+
+  it('編集ではタグの ID を出し、追加では出さない', async () => {
+    const { rerender } = render(<TagFormDialog {...defaultProps} />);
+    expect(screen.queryByRole('button', { name: /^ID / })).not.toBeInTheDocument();
+    await act(async () => {
+      rerender(
+        <TagFormDialog
+          {...defaultProps}
+          key='edit'
+          title='タグを編集'
+          initialValues={{
+            id: 10,
+            name: '美少女',
+            categoryId: 1,
+            primaryParentId: null,
+            parentIds: [],
+            aliases: [],
+            adult: false
+          }}
+        />
+      );
+    });
+    const idButton = screen.getByRole('button', { name: 'ID 10 をコピー' });
+    expect(idButton).toBeInTheDocument();
+    expect(idButton).not.toHaveFocus();
   });
 
   it('タイトルが空のとき保存ボタンが disabled', async () => {
@@ -112,6 +138,13 @@ describe('TagFormDialog', () => {
       );
     });
     expect(screen.getByRole('button', { name: '保存する' })).toBeDisabled();
+  });
+
+  it('親タグは「候補」と「選択済み」を切り替えるボタンを持ち、選んだ数を出す', async () => {
+    render(<TagFormDialog {...defaultProps} />);
+    expect(screen.getByRole('button', { name: '候補' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '+ 美少女' }));
+    expect(screen.getByRole('button', { name: '選択済み1' })).toBeInTheDocument();
   });
 
   it('TagCandidatePanel（親タグ候補）が表示される', async () => {
@@ -238,6 +271,14 @@ describe('TagFormDialog', () => {
 // フッター部品（MasterDialogFooter）が担う
 describe('TagFormDialog (actions)', () => {
   const setupUser = () => userEvent.setup({ pointerEventsCheck: 0 });
+
+  it('保存とキャンセルは、スクロールする本文の外に置く', () => {
+    render(<TagFormDialog {...defaultProps} />);
+    const body = screen.getByTestId('modal-scroll-body');
+    expect(body).toContainElement(screen.getByPlaceholderText('タグ名'));
+    for (const name of ['保存する', 'キャンセル'])
+      expect(body).not.toContainElement(screen.getByRole('button', { name }));
+  });
 
   it('actions を渡さなければ従来どおり（削除も「⋯」も出ない）', async () => {
     await act(async () => {

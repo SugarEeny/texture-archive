@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PublisherIconPicker } from '@/components/master/PublisherIconPicker';
+import { useMasterData } from '@/contexts/useMasterData';
 import { api } from '@/services/api';
 import { ApiError } from '@/services/apiFetch';
 import { logger } from '@/utils/logger';
@@ -49,6 +50,7 @@ export function EntityPickerCreateForm({
   onBack,
   onCreated
 }: EntityPickerCreateFormProps) {
+  const { refresh: refreshMasterData } = useMasterData();
   const nameId = useId();
   const distinguishingTextId = useId();
   const [name, setName] = useState(initialName);
@@ -107,6 +109,8 @@ export function EntityPickerCreateForm({
       }
     }
 
+    // プラン・契約の作者の選択肢にも出す（選ぶのは待たせない）
+    if (isCreator) void refreshMasterData();
     setIsCreating(false);
     onCreated(created);
   }

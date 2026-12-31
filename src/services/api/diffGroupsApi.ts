@@ -32,7 +32,7 @@ export interface DiffGroupsApi {
 export const diffGroupsApi: DiffGroupsApi = {
   getDiffGroupScanStatus: async () => {
     const r = await apiFetch(`${API_BASE}/diff-groups/status`);
-    if (!r.ok) throw await toApiError(r, '差分グループの走査状況の取得に失敗しました');
+    if (!r.ok) throw await toApiError(r, '差分グループのスキャン状況の取得に失敗しました');
     return r.json();
   },
 
@@ -42,7 +42,7 @@ export const diffGroupsApi: DiffGroupsApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input ?? {})
     });
-    if (!r.ok) throw await toApiError(r, '差分グループの走査を開始できませんでした');
+    if (!r.ok) throw await toApiError(r, '差分グループのスキャンを開始できませんでした');
     return r.json();
   }
 };

@@ -1,17 +1,12 @@
 import type { RefObject } from 'react';
 import { X } from 'lucide-react';
+import { AppliedFilterChips } from '@/components/contents/control/AppliedFilterChips';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import type { UseMasterFilterResult } from '@/hooks/useMasterFilter';
+import { buildSelectedChips, type SelectedChip } from '@/utils/masterFilter/masterFilterLabels';
 import type { MasterFilterDef } from '@/utils/masterFilter/types';
 import { MasterFilterSections } from './MasterFilterSections';
-
-/**
- * 広い画面（lg 以上）でドロワーを開いている間、ページ本文に付ける右余白。
- * ドロワー幅（`lg:w-110`=440px / `xl:w-130`=520px）+ `right-4`(16px) + 余白16px を
- * 4px 刻みの Tailwind spacing に換算した値（任意値 `[...]` は使わない）:
- * lg: 440+16+16=472px → 118 / xl: 520+16+16=552px → 138
- */
-export const MASTER_FILTER_OPEN_INSET = 'lg:pr-118 xl:pr-138';
 
 export interface MasterFilterDrawerProps<T> {
   panelRef: RefObject<HTMLDivElement | null>;
@@ -35,6 +30,7 @@ type Props<T> = MasterFilterDrawerProps<T> &
  * 条件を変えられることがこの UI の目的そのものだから。UnifiedModal 規約はモーダルが
  * 対象なのでここは対象外。開閉・Esc・外側クリックは呼び出し元の MasterFilterButton が持つ。
  *
+ * 一覧の上に重ねる。幅（lg / xl）を変えるときは masterFilterFrame.ts もそろえる。
  * PC は画面右端の縦長パネル、SP はボトムシート（配置クラスは ContentsControlDrawer を写した）。
  */
 export function MasterFilterDrawer<T>({
@@ -48,6 +44,12 @@ export function MasterFilterDrawer<T>({
   clearAll,
   activeCount
 }: Props<T>) {
+  const chips = buildSelectedChips(defs, values);
+  const removeChip = ({ filterKey, option }: SelectedChip) => {
+    if (option) toggleMulti(filterKey, option.id, option.mode);
+    else setValue(filterKey, null);
+  };
+
   return (
     <div
       ref={panelRef}
@@ -79,7 +81,15 @@ export function MasterFilterDrawer<T>({
         </Button>
       </div>
 
-      <div className='flex h-[60vh] min-h-0 flex-col overflow-y-auto px-4 pb-2 sm:h-auto sm:flex-1'>
+      <AppliedFilterChips chips={chips} count={activeCount} onRemove={removeChip} />
+
+      <div
+        className={cn(
+          'flex h-[60vh] min-h-0 flex-col overflow-y-auto px-4 pb-2 sm:h-auto sm:flex-1',
+          // 適用中の列が下線で終わるので、見出しを離す
+          chips.length > 0 && 'pt-3'
+        )}
+      >
         <MasterFilterSections
           defs={defs}
           values={values}

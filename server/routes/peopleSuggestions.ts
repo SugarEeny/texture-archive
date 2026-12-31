@@ -8,12 +8,9 @@ import {
   toCountsResponse,
   type UsageCountContent
 } from '../helpers/entityOverview';
+import { ALIAS_SELECT, aliasNamesOf } from '../helpers/entityAliases';
 import { withMaturity } from '../helpers/contentScope';
 import { requireScope } from '../middleware/accessScope';
-
-// creators.ts / publishers.ts / series.ts と同じ形（aliases: { select: { name }, orderBy }）。
-// include で1回のクエリにまとめて引く（行ごとに問い合わせる N+1 にしない）
-const ALIAS_SELECT = { aliases: { select: { name: true }, orderBy: { name: 'asc' as const } } };
 
 // 件数の母集合は creators/publishers の overview と**完全に同一**にする
 // （一覧基準: バリアント子・削除済みを除外し、視聴制限を掛ける）。
@@ -78,7 +75,7 @@ export function createPeopleSuggestionsRouter(db: PrismaClient) {
           // 候補の共通形に合わせて必ず載せる。絵は iconPath 由来なので人物側は常に null
           // （代表画像を持つのはシリーズだけ。optional にすると載せ忘れが型で拾えない）
           imageUrl: null,
-          aliases: c.aliases.map((a) => a.name),
+          aliases: aliasNamesOf(c),
           ...toCountsResponse(creatorUsage.get(c.id))
         })),
         // パブリッシャーは識別テキストを持たないため null 固定（候補行の描画を creator と共用する）
@@ -89,7 +86,7 @@ export function createPeopleSuggestionsRouter(db: PrismaClient) {
           nameReading: p.nameReading,
           iconPath: p.iconPath,
           imageUrl: null,
-          aliases: p.aliases.map((a) => a.name),
+          aliases: aliasNamesOf(p),
           ...toCountsResponse(publisherUsage.get(p.id))
         }))
       });

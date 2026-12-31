@@ -7,6 +7,12 @@ import type { BannerChange } from '../utils/bannerImage';
 
 vi.mock('../services/api');
 
+// プラン・契約の作者の選択肢は master-data から引くので、変更後にそちらも読み直す
+const mockMasterRefresh = vi.fn(async () => {});
+vi.mock('../contexts/useMasterData', () => ({
+  useMasterData: () => ({ refresh: mockMasterRefresh })
+}));
+
 const creator: CreatorWithUsage = {
   id: 3,
   name: '新クリエイター',
@@ -38,6 +44,26 @@ async function setup() {
   await act(async () => {});
   return view;
 }
+
+describe('useCreators の、プラン・契約の作者の選択肢への反映', () => {
+  it('開いただけでは master-data を取り直さない', async () => {
+    await setup();
+    expect(mockMasterRefresh).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['追加', (h: ReturnType<typeof useCreators>) => h.createCreator({ name: '新クリエイター' })],
+    ['変更', (h: ReturnType<typeof useCreators>) => h.updateCreator(1, { name: '更新' })],
+    ['削除', (h: ReturnType<typeof useCreators>) => h.deleteCreator(1)],
+    ['統合・アイコンの後の再取得', (h: ReturnType<typeof useCreators>) => h.refresh()]
+  ])('%s の後に master-data も取り直す', async (_label, run) => {
+    const { result } = await setup();
+    await act(async () => {
+      await run(result.current);
+    });
+    expect(mockMasterRefresh).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('useCreators のカバー画像', () => {
   it('createCreator の cover 未指定では画像 API を呼ばない', async () => {

@@ -16,6 +16,7 @@ export const DEFAULT_CONTENTS_VIEW: ContentsViewSettings = {
   columns: { sp: 1, tb: 2, pc: 3 },
   width: { basis: 'min', px: 280 },
   thumbnailFit: 'cover',
+  thumbnailPosition: 'center',
   tile: {
     mode: 'columns',
     columns: { sp: 3, tb: 4, pc: 6 },
@@ -51,6 +52,7 @@ export type ContentsViewVars = Record<
   | '--ta-view-gap'
   | '--ta-view-outer-pad'
   | '--ta-thumb-fit'
+  | '--ta-thumb-position'
   | '--ta-tile-radius',
   string
 >;
@@ -114,6 +116,7 @@ export function isSameView(a: ContentsViewSettings, b: ContentsViewSettings): bo
     a.width.basis === b.width.basis &&
     a.width.px === b.width.px &&
     a.thumbnailFit === b.thumbnailFit &&
+    a.thumbnailPosition === b.thumbnailPosition &&
     a.tile.mode === b.tile.mode &&
     a.tile.columns.sp === b.tile.columns.sp &&
     a.tile.columns.tb === b.tile.columns.tb &&
@@ -156,13 +159,22 @@ function resolveColumnVars(
 }
 
 /**
+ * サムネの object-position。`top` で上に揃うのは上下が切れる画像だけ（左右が切れる画像は中央のまま）。
+ * object-position は contain にも効き、横長の画像が枠の上に寄ってしまうので、切り抜くときだけ使う。
+ */
+function resolveThumbPosition(config: ContentsViewSettings): string {
+  const cropsToTop = config.thumbnailFit === 'cover' && config.thumbnailPosition === 'top';
+  return cropsToTop ? 'center top' : 'center';
+}
+
+/**
  * 設定を CSS 変数へ落とす。
  *
  * viewMode が list / compact のときは列数設定を無視して全ティア 1 列・gap 0 にする
  * （行を横一杯に使うレイアウトのため）。card / tile のときはそれぞれのサイズ設定
  * （resolveSizeConfig）を resolveColumnVars に渡す。
  *
- * サムネの object-fit（--ta-thumb-fit）とタイルの角丸（--ta-tile-radius）は表示形式に依らず
+ * サムネの object-fit（--ta-thumb-fit）・object-position（--ta-thumb-position）とタイルの角丸（--ta-tile-radius）は表示形式に依らず
  * 全モード共通のため、どの分岐でもそのまま同じ値を載せる（tile 以外では角丸変数は未使用だが害はない）。
  * gap は resolveEffectiveGapPx が表示形式ごとの値（card=固定16px / tile=ユーザー設定 / list・compact=0）を返す。
  * 外周余白（--ta-view-outer-pad）は resolveOuterPadPx が表示形式ごとの値（tile=gapPx / それ以外=0）を返す。
@@ -173,6 +185,7 @@ export function resolveViewVars(
 ): ContentsViewVars {
   const base = {
     '--ta-thumb-fit': config.thumbnailFit,
+    '--ta-thumb-position': resolveThumbPosition(config),
     '--ta-tile-radius': `${TILE_RADIUS_PX[config.tile.radius]}px`,
     '--ta-view-gap': `${resolveEffectiveGapPx(config)}px`,
     '--ta-view-outer-pad': `${resolveOuterPadPx(config)}px`

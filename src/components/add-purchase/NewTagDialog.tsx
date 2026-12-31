@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { includesMatch } from '@/utils/kanaMatch';
 import { TagCategory, TagSuggestion } from '../../services/api';
 import { DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { UnifiedModal } from '../UnifiedModal';
@@ -14,7 +13,10 @@ import {
   SelectValue
 } from '@/components/ui/select';
 import { isImeKeyEvent } from '@/utils/imeGuard';
-import { Tag } from '../common/Tag';
+import { useParentTagPicker } from '@/hooks/useParentTagPicker';
+import { PanelSliderLayout } from './PanelSliderLayout';
+import { TagCandidatePanel } from './TagCandidatePanel';
+import { TagSelectedPanel } from './TagSelectedPanel';
 
 interface NewTagDialogProps {
   open: boolean;
@@ -32,7 +34,7 @@ export function NewTagDialog({ open, onCancel, ...formProps }: NewTagDialogProps
       onOpenChange={(o) => {
         if (!o) onCancel();
       }}
-      className='w-full sm:max-w-md p-6 space-y-4'
+      className='w-full sm:max-w-2xl max-h-full flex flex-col p-6'
     >
       {/* 状態はフォーム側に持たせる。ダイアログは常時マウントで open だけが切り替わるが、
           中身は閉じるとアンマウントされるので、開くたびに初期状態から始まる。
@@ -51,26 +53,9 @@ function NewTagForm({
 }: Omit<NewTagDialogProps, 'open'>) {
   const [name, setName] = useState(initialName);
   const [categoryId, setCategoryId] = useState<number | null>(null);
-  const [parentIds, setParentIds] = useState<number[]>([]);
-  const [parentInput, setParentInput] = useState('');
+  const parentPicker = useParentTagPicker(allTags, categories);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const selectedParents = allTags.filter((t) => parentIds.includes(t.id));
-
-  const parentSuggestions = allTags.filter(
-    (t) =>
-      !parentIds.includes(t.id) && parentInput.trim() && includesMatch(t.name, parentInput.trim())
-  );
-
-  const addParent = (tag: TagSuggestion) => {
-    setParentIds((prev) => [...prev, tag.id]);
-    setParentInput('');
-  };
-
-  const removeParent = (id: number) => {
-    setParentIds((prev) => prev.filter((p) => p !== id));
-  };
 
   const handleConfirm = async () => {
     const trimmed = name.trim();
@@ -81,7 +66,11 @@ function NewTagForm({
     setIsSubmitting(true);
     setError(null);
     try {
-      await onConfirm(trimmed, categoryId, parentIds);
+      await onConfirm(
+        trimmed,
+        categoryId,
+        parentPicker.parents.map((t) => t.id)
+      );
     } catch {
       setError('タグの作成に失敗しました');
       setIsSubmitting(false);
@@ -90,6 +79,7 @@ function NewTagForm({
 
   return (
     <div
+      className='flex min-h-0 flex-col gap-4'
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === 'Enter') e.preventDefault();
@@ -99,89 +89,80 @@ function NewTagForm({
         <DialogTitle>新規タグを作成</DialogTitle>
       </DialogHeader>
 
-      <div className='space-y-4 py-2'>
-        {/* Tag Name */}
-        <div className='space-y-1.5'>
-          <Label>タグ名</Label>
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            autoFocus
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !isImeKeyEvent(e)) handleConfirm();
-              if (e.key === 'Escape') onCancel();
-            }}
-          />
-          {error && <p className='text-xs text-destructive'>{error}</p>}
-        </div>
-
-        {/* Category */}
-        <div className='space-y-1.5'>
-          <Label>カテゴリ（任意）</Label>
-          <Select
-            value={categoryId != null ? String(categoryId) : '__none__'}
-            onValueChange={(v) => setCategoryId(v === '__none__' ? null : Number(v))}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder='未分類' />
-            </SelectTrigger>
-            {/* z-[80]: UnifiedModal のカード(z-70)より前面に出す（→ docs/lessons.md） */}
-            <SelectContent className='z-[80]'>
-              <SelectItem value='__none__'>未分類</SelectItem>
-              {categories.map((c) => (
-                <SelectItem key={c.id} value={String(c.id)}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {/* Parent Tags */}
-        <div className='space-y-1.5'>
-          <Label>親タグ（任意・複数可）</Label>
-          <div className='flex flex-wrap gap-1.5 min-h-9 px-3 py-2 border border-input rounded-xl focus-within:ring-1 focus-within:ring-ring'>
-            {selectedParents.map((t) => (
-              <Tag key={t.id} variant='accent' className='gap-1'>
-                {t.name}
-                {/* 押すと外れるので destructive を予告する（§6.1） */}
-                <button
-                  type='button'
-                  className='hover:text-destructive'
-                  onClick={() => removeParent(t.id)}
-                >
-                  ×
-                </button>
-              </Tag>
-            ))}
-            <input
-              type='text'
-              className='flex-1 min-w-[80px] text-sm outline-none bg-transparent placeholder:text-muted-foreground'
-              value={parentInput}
-              onChange={(e) => setParentInput(e.target.value)}
-              placeholder={selectedParents.length === 0 ? 'タグ名で検索...' : '追加...'}
+      {/* 低い画面でもボタンの段が隠れないよう、中身だけをスクロールさせる。
+          -mx-1 px-1 は入力欄のフォーカスリングがスクロール枠で切れるのを防ぐ */}
+      <div className='-mx-1 min-h-0 space-y-4 overflow-y-auto px-1 py-1'>
+        <div className='flex flex-col gap-4 sm:flex-row'>
+          {/* Tag Name */}
+          <div className='flex-1 space-y-1.5'>
+            <Label>タグ名</Label>
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoFocus
               onKeyDown={(e) => {
+                if (e.key === 'Enter' && !isImeKeyEvent(e)) handleConfirm();
                 if (e.key === 'Escape') onCancel();
-                if (e.key === 'Backspace' && !parentInput && parentIds.length > 0) {
-                  setParentIds((prev) => prev.slice(0, -1));
-                }
               }}
             />
+            {error && <p className='text-xs text-destructive'>{error}</p>}
           </div>
-          {parentSuggestions.length > 0 && (
-            <div className='flex flex-wrap gap-1 mt-1'>
-              {parentSuggestions.slice(0, 12).map((t) => (
-                <button
-                  key={t.id}
-                  type='button'
-                  className='text-xs bg-muted hover:bg-primary/10 hover:text-primary px-2 py-0.5 rounded-full transition-colors'
-                  onClick={() => addParent(t)}
-                >
-                  ＋ {t.name}
-                </button>
-              ))}
-            </div>
-          )}
+
+          {/* Category */}
+          <div className='space-y-1.5 sm:w-40'>
+            <Label>カテゴリ（任意）</Label>
+            <Select
+              value={categoryId != null ? String(categoryId) : '__none__'}
+              onValueChange={(v) => setCategoryId(v === '__none__' ? null : Number(v))}
+            >
+              <SelectTrigger className='sm:w-full'>
+                <SelectValue placeholder='未分類' />
+              </SelectTrigger>
+              {/* z-[80]: UnifiedModal のカード(z-70)より前面に出す（→ docs/lessons.md） */}
+              <SelectContent className='z-[80]'>
+                <SelectItem value='__none__'>未分類</SelectItem>
+                {categories.map((c) => (
+                  <SelectItem key={c.id} value={String(c.id)}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {/* Parent Tags（@container: PanelSliderLayout が 2 列 / 切り替えをこの幅で決める） */}
+        <div className='@container space-y-1.5'>
+          <Label>親タグ（任意・複数可）</Label>
+          <PanelSliderLayout
+            rightLabel='選択済み'
+            rightCount={parentPicker.parents.length}
+            left={
+              <TagCandidatePanel
+                categories={parentPicker.categoryItems}
+                suggestions={parentPicker.suggestions}
+                selectedCategoryId={parentPicker.selectedCategoryId}
+                onCategoryChange={parentPicker.setSelectedCategoryId}
+                onTagClick={parentPicker.addParent}
+                filterText={parentPicker.filterText}
+                onFilterChange={parentPicker.setFilterText}
+                emptyText={
+                  parentPicker.filterText.trim()
+                    ? 'タグが見つかりませんでした'
+                    : 'タグが存在しません'
+                }
+                className='max-sm:h-56'
+              />
+            }
+            right={
+              <TagSelectedPanel
+                tags={parentPicker.parents}
+                onRemove={parentPicker.removeParent}
+                emptyText='親タグなし'
+                className='max-sm:h-56'
+              />
+            }
+          />
         </div>
       </div>
 

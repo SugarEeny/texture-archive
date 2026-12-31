@@ -11,6 +11,7 @@ import { createMockCreatorInboxItem as mk } from '../test-utils/mockCreatorInbox
 vi.mock('../services/api', () => ({
   api: {
     getInboxCreators: vi.fn(),
+    getSameCreators: vi.fn(async () => ({ groups: [], separated: [] })),
     getInboxCreatorProfile: vi.fn(),
     // 見出しのマスタ側の画像（未設定として返す）
     getCreatorProfile: vi.fn(async (id: number) => ({ id, iconPath: null, coverPath: null })),

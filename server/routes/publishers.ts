@@ -17,6 +17,8 @@ import {
   type LinkInput
 } from '../helpers/entityLinks';
 import {
+  ALIAS_SELECT,
+  aliasNamesOf,
   parseAliasInput,
   assertAliasesExcludeOwnName,
   assertPublisherNameNotAliased,
@@ -38,8 +40,6 @@ function parseNameReading(value: unknown): string | null | undefined {
   }
   return reading === '' ? null : reading;
 }
-
-const ALIAS_SELECT = { aliases: { select: { name: true }, orderBy: { name: 'asc' as const } } };
 
 const OVERVIEW_CONTENT_SELECT = {
   id: true,
@@ -74,7 +74,7 @@ export function createPublishersRouter(db: PrismaClient, dataDir: string) {
         publishers.map(({ _count, aliases, ...p }) => ({
           ...p,
           usageCount: _count.contentPurchases,
-          aliases: aliases.map((a) => a.name),
+          aliases: aliasNamesOf({ aliases }),
           links: linksByPublisher.get(p.id) ?? []
         }))
       );
@@ -88,7 +88,7 @@ export function createPublishersRouter(db: PrismaClient, dataDir: string) {
       const [publishers, contents] = await Promise.all([
         db.publisher.findMany({
           orderBy: { name: 'asc' },
-          include: { aliases: { select: { name: true } } }
+          include: ALIAS_SELECT
         }),
         db.content.findMany({
           where: withMaturity({ parentContentId: null, deletedAt: null }, requireScope(req)),
@@ -116,7 +116,7 @@ export function createPublishersRouter(db: PrismaClient, dataDir: string) {
             name: p.name,
             nameReading: p.nameReading,
             iconPath: p.iconPath,
-            aliases: p.aliases.map((a) => a.name),
+            aliases: aliasNamesOf(p),
             contentCount: agg.contentCount,
             thumbnails: agg.thumbnails
           }
@@ -151,7 +151,7 @@ export function createPublishersRouter(db: PrismaClient, dataDir: string) {
         name: publisher.name,
         iconPath: publisher.iconPath,
         totalCount,
-        aliases: publisher.aliases.map((a) => a.name),
+        aliases: aliasNamesOf(publisher),
         links: linksByPublisher.get(id) ?? []
       });
     })
@@ -214,7 +214,7 @@ export function createPublishersRouter(db: PrismaClient, dataDir: string) {
 
       // ファイル名由来の NFD が混ざりうるため、書き込み時に NFC へ揃える（docs/lessons.md「Unicode 正規化」）
       const nextName = name !== undefined ? name.normalize('NFC') : existing.name;
-      const finalAliases = nextAliases ?? existing.aliases.map((a) => a.name);
+      const finalAliases = nextAliases ?? aliasNamesOf(existing);
       // 「本名と別名に同じ文字列を置かない」（実装計画 D2）。自分自身との比較は
       // 「置き換え後の別名リスト」で判定し、他レコードとの比較は selfId で自分を除いて
       // 判定する（改名しつつ旧名を別名へ落とす更新を1リクエストで通すため。D5）

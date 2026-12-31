@@ -154,7 +154,7 @@ describe('スキャンの内訳', () => {
     const stats = screen.getByTestId('duplicate-scan-stats');
     expect(stats).toHaveTextContent('候補');
     expect(stats).toHaveTextContent('2');
-    expect(stats).toHaveTextContent('走査 42 ・ 却下 2');
+    expect(stats).toHaveTextContent('スキャン 42 ・ 却下 2');
   });
 
   // 上限で切り捨てた分を黙って隠すと「重複が無い」と誤解される

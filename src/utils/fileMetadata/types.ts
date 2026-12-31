@@ -83,8 +83,9 @@ export interface ExtractedMetadata {
    */
   articleBody?: string;
   /**
-   * tagNames と同順。サーバが TagAlias → Tag.title の順で引いた id で、別名が複数の
-   * 本体を指すなら全部、未登録なら []。名前一致より優先して既定選択に使う
+   * tagNames と同順。サーバが TagAlias → Tag.title の順で引いた id で、未登録なら []。
+   * 採録では tagNames も本来の名前にまとめてある（canonicalTags）。名前一致より優先して
+   * 既定選択に使う
    */
   tagIds?: number[][];
   /** NFC 名前の完全一致で引けたときだけ（サーバは作らない） */

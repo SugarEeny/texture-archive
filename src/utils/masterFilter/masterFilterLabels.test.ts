@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFilterChips, mergeSelectedOptions } from './masterFilterLabels';
+import { buildFilterChips, buildSelectedChips, mergeSelectedOptions } from './masterFilterLabels';
 import type { MasterFilterDef, MasterFilterValues } from './types';
 
 /** テスト用の最小フィクスチャ型。判定ロジックには使わないので item 側は空でよい */
@@ -140,6 +140,36 @@ describe('buildFilterChips', () => {
     expect(chips).toEqual([{ key: 'roles', label: '役割: …' }]);
   });
 
+  it('multi: 除外は「◯◯ 除外」の別のチップに分ける', () => {
+    const values: MasterFilterValues = {
+      roles: { kind: 'multi', ids: ['illustrator'], excludeIds: ['voice'] }
+    };
+    expect(buildFilterChips([buildRolesDef()], values)).toEqual([
+      { key: 'roles', label: '役割: イラスト' },
+      { key: 'roles', label: '役割 除外: 声優', exclude: true }
+    ]);
+  });
+
+  it('multi: 除外だけなら除外のチップだけを出す', () => {
+    const values: MasterFilterValues = {
+      roles: { kind: 'multi', ids: [], excludeIds: ['illustrator', 'voice'] }
+    };
+    expect(buildFilterChips([buildRolesDef()], values)).toEqual([
+      { key: 'roles', label: '役割 除外: イラスト・声優', exclude: true }
+    ]);
+  });
+
+  it('multi: AND は「かつ」でつなぐ。選ぶ前の AND だけではチップを出さない', () => {
+    const both: MasterFilterValues = {
+      roles: { kind: 'multi', ids: ['illustrator', 'voice'], match: 'and' }
+    };
+    expect(buildFilterChips([buildRolesDef()], both)).toEqual([
+      { key: 'roles', label: '役割: イラスト かつ 声優' }
+    ]);
+    const none: MasterFilterValues = { roles: { kind: 'multi', ids: [], match: 'and' } };
+    expect(buildFilterChips([buildRolesDef()], none)).toEqual([]);
+  });
+
   it('def の無いキー・kind の食い違う値はチップを出さない', () => {
     const values: MasterFilterValues = {
       unknownKey: { kind: 'only' },
@@ -175,5 +205,38 @@ describe('mergeSelectedOptions', () => {
       { id: 'voice', label: '声優', missing: false },
       { id: 'editor', label: '…', missing: false }
     ]);
+  });
+});
+
+describe('buildSelectedChips', () => {
+  const defs = [buildRolesDef(true), onlyUsedDef, amountDef];
+
+  it('multi は候補ごとに 1 件。含む・除外・削除済みを色で分け、外し方を持つ', () => {
+    const chips = buildSelectedChips(defs, {
+      roles: { kind: 'multi', ids: ['illustrator', 'gone'], excludeIds: ['voice'], match: 'and' }
+    });
+    expect(chips.map((c) => [c.label, c.tone, c.option])).toEqual([
+      ['役割: イラスト', 'default', { id: 'illustrator', mode: 'include' }],
+      ['役割: 削除済み(#gone)', 'missing', { id: 'gone', mode: 'include' }],
+      ['役割 除外: 声優', 'exclude', { id: 'voice', mode: 'exclude' }]
+    ]);
+    expect(new Set(chips.map((c) => c.key)).size).toBe(3);
+  });
+
+  it('multi 以外は条件ごとに 1 件で、候補を持たない', () => {
+    const chips = buildSelectedChips(defs, {
+      onlyUsed: { kind: 'only' },
+      amount: { kind: 'range', min: 1000, max: null }
+    });
+    expect(chips.map((c) => [c.filterKey, c.label, c.option])).toEqual([
+      ['onlyUsed', '未使用のみ', undefined],
+      ['amount', '金額: ¥1,000〜', undefined]
+    ]);
+  });
+
+  it('AND へ切り替えただけの条件は出さない', () => {
+    expect(buildSelectedChips(defs, { roles: { kind: 'multi', ids: [], match: 'and' } })).toEqual(
+      []
+    );
   });
 });

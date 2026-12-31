@@ -199,12 +199,22 @@ describe('SubscriptionPlansTab', () => {
     expect(screen.getAllByText(/作者A/)).toHaveLength(2);
   });
 
-  it('行をクリックすると編集モーダルが開く', async () => {
+  it('行をクリックすると編集モーダルが開き、その行の ID が出る', async () => {
     await act(async () => {
       render(<SubscriptionPlansTab />);
     });
     await userEvent.click(getRowButton('プレミアム'));
     expect(screen.getByText('プランを編集')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ID 1 をコピー' })).toBeInTheDocument();
+  });
+
+  it('検索欄に ID を入れると、その ID の行だけが残る', async () => {
+    await act(async () => {
+      render(<SubscriptionPlansTab />);
+    });
+    await userEvent.type(screen.getByPlaceholderText('キーワード・ID で絞り込み'), '2');
+    expect(getRowButton('スタンダード')).toBeInTheDocument();
+    expect(screen.queryByText('プレミアム')).not.toBeInTheDocument();
   });
 
   it('一覧の行に「編集」「削除」ボタンは出ない（行が 1 つのボタン）', async () => {
@@ -613,11 +623,11 @@ describe('SubscriptionPlansTab（ドロワーの絞り込み）', () => {
 
     expect(screen.getByText('プレミアム')).toBeInTheDocument();
     expect(screen.queryByText('スタンダード')).not.toBeInTheDocument();
-    expect(screen.getByText('作品のプラットフォーム: DLsite')).toBeInTheDocument();
 
     // ヘッダー下のチップはドロワーの外側にあり、開いている間の外側クリックは
     // capture で握り潰される仕様（MasterFilterButton）。先にドロワーを閉じる
     await user.keyboard('{Escape}');
+    expect(screen.getByText('作品のプラットフォーム: DLsite')).toBeInTheDocument();
     await user.click(
       screen.getByRole('button', { name: '「作品のプラットフォーム: DLsite」を外す' })
     );
@@ -647,16 +657,20 @@ describe('SubscriptionPlansTab（ドロワーの絞り込み）', () => {
     expect(screen.getByText('条件に一致するデータがありません')).toBeInTheDocument();
   });
 
-  it('ドロワーを開いている間だけルートに余白のクラスが付く', async () => {
+  it('ドロワーを開いている間だけ一覧を左へ寄せる（一覧の列のクラスは変わらない）', async () => {
     const user = userEvent.setup();
     const container = await renderTab();
     const root = container.firstElementChild as HTMLElement;
-    expect(root.className).not.toContain('lg:pr-118');
+    const content = root.firstElementChild as HTMLElement;
+    const contentClass = content.className;
+    expect(contentClass).toContain('shrink-0');
+    expect(root.className).not.toContain('lg:after:basis-110');
 
     await user.click(screen.getByRole('button', { name: '絞り込み' }));
-    expect(root.className).toContain('lg:pr-118');
+    expect(root.className).toContain('lg:after:basis-110');
+    expect(content.className).toBe(contentClass);
 
     await user.keyboard('{Escape}');
-    expect(root.className).not.toContain('lg:pr-118');
+    expect(root.className).not.toContain('lg:after:basis-110');
   });
 });

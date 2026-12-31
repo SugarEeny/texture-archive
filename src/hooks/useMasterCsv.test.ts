@@ -30,6 +30,7 @@ function planOf(over: Partial<MasterCsvPlanDto> = {}): MasterCsvPlanDto {
     changedColumnCounts: { title: 1 },
     errors: [],
     warnings: [],
+    skipped: [],
     ignoredColumns: [],
     baseline: 'base-1',
     backupFile: null,
@@ -209,7 +210,7 @@ describe('書き出しの用途', () => {
     await act(async () => {
       await result.current.download();
     });
-    expect(mockDownload).toHaveBeenCalledWith('tags', 'plain');
+    expect(mockDownload).toHaveBeenCalledWith('tags', 'plain', undefined);
     expect(triggerBlobDownload).toHaveBeenCalled();
   });
 

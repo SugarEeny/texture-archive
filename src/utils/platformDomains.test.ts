@@ -5,7 +5,9 @@ import {
   removeDomainChip,
   commitPendingDomain,
   isSameDomains,
-  isValidPendingDomain
+  isValidPendingDomain,
+  widenDomains,
+  widerDomains
 } from './platformDomains';
 
 describe('normalizeDomainChip', () => {
@@ -37,6 +39,17 @@ describe('normalizeDomainChip', () => {
 
   it('www. は落とさない（サーバー側の解決も落とさないため）', () => {
     expect(normalizeDomainChip('www.example.com')).toBe('www.example.com');
+  });
+
+  it('先頭の *. は落とす', () => {
+    expect(normalizeDomainChip('*.example.com')).toBe('example.com');
+    expect(normalizeDomainChip('https://*.example.com/')).toBe('example.com');
+  });
+
+  it('*. の後ろが 1 ラベルのもの・先頭以外の * は null（サーバーが受け付けない）', () => {
+    expect(normalizeDomainChip('*.com')).toBeNull();
+    expect(normalizeDomainChip('a.*.example.com')).toBeNull();
+    expect(normalizeDomainChip('*')).toBeNull();
   });
 
   it('単一ラベルも許す（社内ホスト名などをサーバー側が受け付けるため）', () => {
@@ -98,6 +111,54 @@ describe('commitPendingDomain', () => {
 
   it('入力が空なら何も足さない', () => {
     expect(commitPendingDomain(['example.com'], '  ')).toEqual(['example.com']);
+  });
+});
+
+describe('widerDomains', () => {
+  it('サブドメインの登録には、先頭を除いたドメインを案として出す', () => {
+    expect(widerDomains(['creator-a.example.net'])).toEqual(['example.net']);
+    expect(widerDomains(['a.b.example.net'])).toEqual(['b.example.net']);
+  });
+
+  it('同じ案は 1 つにまとめ、並びを保つ', () => {
+    expect(widerDomains(['a.example.net', 'x.example.org', 'b.example.net'])).toEqual([
+      'example.net',
+      'example.org'
+    ]);
+  });
+
+  it('これ以上広げなくてよい登録には出さない', () => {
+    // www. 付きは、そのままで人ごとのサブドメインを判定できる
+    expect(widerDomains(['example.net', 'www.example.org', 'localhost'])).toEqual([]);
+  });
+
+  it('広げた先が既に登録されていれば出さない（www. 付きの登録も含む）', () => {
+    expect(widerDomains(['a.example.net', 'example.net'])).toEqual([]);
+    expect(widerDomains(['a.example.org', 'www.example.org'])).toEqual([]);
+  });
+
+  it('ほかのサイトまで含む広すぎる案は出さない', () => {
+    expect(widerDomains(['example.co.jp', 'example.ne.jp', 'example.co.uk'])).toEqual([]);
+    expect(widerDomains(['shop.example.co.jp'])).toEqual(['example.co.jp']);
+  });
+
+  it('IP アドレスには出さない', () => {
+    expect(widerDomains(['192.168.1.1'])).toEqual([]);
+  });
+});
+
+describe('widenDomains', () => {
+  it('含まれる登録を、最初にあった位置で 1 つに置き換える', () => {
+    expect(
+      widenDomains(['example.org', 'a.example.net', 'example.jp', 'b.example.net'], 'example.net')
+    ).toEqual(['example.org', 'example.net', 'example.jp']);
+  });
+
+  it('名前の末尾が同じだけの別のドメインは置き換えない', () => {
+    expect(widenDomains(['a.example.net', 'my-example.net'], 'example.net')).toEqual([
+      'example.net',
+      'my-example.net'
+    ]);
   });
 });
 

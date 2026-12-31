@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { Button } from '@/components/ui/button';
 import { PayeeCreatorSelect } from './PayeeCreatorSelect';
+import { quickCreateName } from '../../../utils/creators/creatorCandidates';
 import type { CreatorCandidateDto } from '../../../../server/helpers/inbox/payments/paymentDtoTypes';
 
 interface Props {
@@ -34,9 +35,9 @@ export const PayeeCreatorField = memo(function PayeeCreatorField({
   disabled = false,
   label = 'クリエイター'
 }: Props) {
-  // 名前だけで作る（押すとその名前で作成）のは、未選択で候補が 0 件のときだけ。
-  // それ以外（選択済み・候補あり）は空のダイアログを開くので、名前を前置しない
-  const nameCreates = selected === null && candidates.length === 0;
+  // 名前だけで作る（押すとその名前で作成）のは、未選択で同じ名前の候補が無いときだけ。
+  // それ以外は空のダイアログを開くので、名前を前置しない
+  const newName = selected === null ? quickCreateName(payeeName, candidates) : null;
   return (
     <div className='flex flex-col gap-1.5'>
       <span className='text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground'>
@@ -65,7 +66,7 @@ export const PayeeCreatorField = memo(function PayeeCreatorField({
               onClick={onCreateCreator}
               className='shrink-0'
             >
-              {nameCreates ? `「${payeeName}」でクリエイターを作る` : 'クリエイターを作る'}
+              {newName !== null ? `「${newName}」でクリエイターを作る` : 'クリエイターを作る'}
             </Button>
           ) : (
             <button

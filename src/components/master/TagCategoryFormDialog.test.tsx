@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TagCategoryFormDialog } from './TagCategoryFormDialog';
 
@@ -40,7 +40,35 @@ describe('TagCategoryFormDialog', () => {
     });
     await userEvent.type(screen.getByPlaceholderText('カテゴリー名'), 'キャラクター');
     await userEvent.click(screen.getByRole('button', { name: '保存する' }));
-    expect(onSubmit).toHaveBeenCalledWith({ name: 'キャラクター' });
+    expect(onSubmit).toHaveBeenCalledWith({ name: 'キャラクター', autoSplit: false });
+  });
+
+  it('「キャラと分けて付ける」を あり にすると、名前がそのままでも保存でき、印が渡る', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    await act(async () => {
+      render(
+        <TagCategoryFormDialog
+          {...defaultProps}
+          initialValues={{ name: '衣装', autoSplit: false }}
+          onSubmit={onSubmit}
+        />
+      );
+    });
+    const field = within(screen.getByRole('radiogroup', { name: 'キャラと分けて付ける' }));
+    expect(field.getByRole('radio', { name: 'なし' })).toBeChecked();
+    await userEvent.click(field.getByRole('radio', { name: 'あり' }));
+    await userEvent.click(screen.getByRole('button', { name: '保存する' }));
+    expect(onSubmit).toHaveBeenCalledWith({ name: '衣装', autoSplit: true });
+  });
+
+  it('追加した後は、次の追加に前の印を持ち越さない', async () => {
+    await act(async () => {
+      render(<TagCategoryFormDialog {...defaultProps} />);
+    });
+    await userEvent.type(screen.getByPlaceholderText('カテゴリー名'), '衣装');
+    await userEvent.click(screen.getByRole('radio', { name: 'あり' }));
+    await userEvent.click(screen.getByRole('button', { name: '保存する' }));
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'なし' })).toBeChecked());
   });
 
   it('initialValues がある場合名前が初期値に設定される', async () => {

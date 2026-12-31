@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { InterpolationRuleRow } from './InterpolationRuleRow';
+import { TagDataContext } from '../../contexts/TagDataContext';
 import type { ImageInterpolationRule } from '../../types/viewer';
 import type { TagSuggestion } from '../../services/api';
 
@@ -21,7 +22,10 @@ const tag: TagSuggestion = {
   aliases: []
 };
 
-function setup(overrides: Partial<React.ComponentProps<typeof InterpolationRuleRow>> = {}) {
+function setup(
+  overrides: Partial<React.ComponentProps<typeof InterpolationRuleRow>> = {},
+  allTags: TagSuggestion[] = [tag]
+) {
   const props = {
     rule,
     index: 1,
@@ -34,14 +38,30 @@ function setup(overrides: Partial<React.ComponentProps<typeof InterpolationRuleR
     onMoveDown: vi.fn(),
     ...overrides
   };
-  render(<InterpolationRuleRow {...props} />);
+  render(
+    <TagDataContext.Provider
+      value={{
+        allTags,
+        tagCategories: [],
+        isLoaded: true,
+        addTagLocal: vi.fn(),
+        refresh: vi.fn()
+      }}
+    >
+      <InterpolationRuleRow {...props} />
+    </TagDataContext.Provider>
+  );
   return { props, user: userEvent.setup() };
 }
 
 describe('InterpolationRuleRow', () => {
-  it('タグ名は親タイトル付き（formatTagName）で表示する', () => {
-    // @@unique([title, primaryParentId]) により同名タグが実在し得るため素の name では区別できない
+  it('同名のタグがほかに無ければ、親がいてもタグ名だけを出す', () => {
     setup();
+    expect(screen.getByText('ドット絵')).toBeInTheDocument();
+  });
+
+  it('同名のタグがほかにあれば、親の名前を添えて見分ける', () => {
+    setup({}, [tag, { ...tag, id: 8, primaryParentTitle: '技法' }]);
     expect(screen.getByText('ドット絵 (ジャンル)')).toBeInTheDocument();
   });
 

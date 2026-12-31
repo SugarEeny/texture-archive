@@ -41,7 +41,7 @@ function DirectDeleteButton({
 }
 
 /**
- * マスタの編集ダイアログのフッター。上に「エラー / 削除できない理由」の行、下に 1 行で
+ * マスタの編集ダイアログのフッター（`ModalScrollLayout` の `footer` に置く）。上に「エラー / 削除できない理由」の行、下に 1 行で
  * 「左: 副操作 / 右: キャンセル・保存」を並べる。
  *
  * - 左の副操作: `actions.menu` が 1 件以上なら「⋯」（削除はメニュー内）、無ければ `actions.delete`
@@ -68,7 +68,7 @@ export function MasterDialogFooter({
   const hasLeft = hasMenu || Boolean(del);
 
   return (
-    <div className='mt-2 flex flex-col gap-2'>
+    <div className='flex flex-col gap-2'>
       {error && (
         <p role='alert' className='text-xs text-destructive'>
           {error}

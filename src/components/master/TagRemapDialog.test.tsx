@@ -10,8 +10,8 @@ import type {
 } from '@/services/api';
 
 const makeCategories = (): TagCategoryWithCount[] => [
-  { id: 1, name: 'キャラクター', tagCount: 5 },
-  { id: 2, name: 'ジャンル', tagCount: 3 }
+  { id: 1, name: 'キャラクター', autoSplit: false, tagCount: 5 },
+  { id: 2, name: 'ジャンル', autoSplit: false, tagCount: 3 }
 ];
 
 const makeTag = (over: Partial<TagDetail> & Pick<TagDetail, 'id' | 'name'>): TagDetail => ({
@@ -122,6 +122,20 @@ describe('TagRemapDialog', () => {
     await waitFor(() => expect(applyButton()).toBeEnabled());
   });
 
+  it('ボタンはスクロールする本文の外に残り、下見の件数は見える位置まで動かす', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    await renderDialog();
+    await pickTarget('美少女');
+    scroll.mockClear();
+    await userEvent.click(previewButton());
+    const moved = await screen.findByTestId('tag-remap-moved');
+    expect(scroll.mock.instances).toContain(moved.parentElement);
+    const body = screen.getByTestId('modal-scroll-body');
+    expect(body).toContainElement(moved);
+    expect(body).not.toContainElement(applyButton());
+    scroll.mockRestore();
+  });
+
   // totalMoved だけ出すと「作品が減った」と誤解されるので必ず両方出す
   it('下見の結果に増える付与と重複として統合される付与の両方が出る', async () => {
     await renderDialog();
@@ -194,7 +208,7 @@ describe('TagRemapDialog', () => {
     await userEvent.click(applyButton());
     await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1));
     expect(onApply).toHaveBeenCalledWith(
-      expect.objectContaining({ toTagIds: [11, 12], primaryToTagId: 11 })
+      expect.objectContaining({ toTagIds: [11, 12], primaryToTagId: 11, keepAlias: false })
     );
   });
 
@@ -209,6 +223,19 @@ describe('TagRemapDialog', () => {
     await userEvent.click(applyButton());
     await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1));
     expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ primaryToTagId: 12 }));
+  });
+
+  it('分割（引き継ぎ先が 2 つ以上）では、別名を残すチェックが外れる。自分で選んだら、その後は変えない', async () => {
+    await renderDialog();
+    const keepAlias = screen.getByRole('checkbox', { name: '元のタグ名を別名として残す' });
+    await pickTarget('美少女');
+    expect(keepAlias).toBeChecked();
+    await pickTarget('バトル');
+    expect(keepAlias).not.toBeChecked();
+    await userEvent.click(keepAlias);
+    expect(keepAlias).toBeChecked();
+    await userEvent.click(screen.getByLabelText('バトル を削除'));
+    expect(keepAlias).toBeChecked();
   });
 
   it('元のタグ名を別名として残すのチェックを外すと keepAlias=false で送られる', async () => {

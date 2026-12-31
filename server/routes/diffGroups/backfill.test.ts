@@ -162,7 +162,7 @@ describe('POST /api/diff-groups/backfill', () => {
   it('同じ走査が走っている間は二重に開始できない', async () => {
     await makeRoot('root-only');
     registry.start(
-      { id: DIFF_GROUP_SCAN_TASK_ID, label: '差分グループの走査' },
+      { id: DIFF_GROUP_SCAN_TASK_ID, label: '差分グループのスキャン' },
       () => new Promise<string>(() => {})
     );
 

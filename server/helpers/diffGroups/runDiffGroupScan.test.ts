@@ -71,7 +71,7 @@ describe('runDiffGroupScan', () => {
       throw new Error('呼ばれてはいけない');
     });
 
-    expect(summary).toBe('走査する家族はありません');
+    expect(summary).toBe('スキャンする家族はありません');
     expect(ctx.steps).toEqual([{ key: 'family', label: '家族', done: 0, total: 0 }]);
   });
 
@@ -85,7 +85,7 @@ describe('runDiffGroupScan', () => {
 
     expect(seen.sort()).toEqual([1, 2, 3]);
     expect(ctx.advanced).toEqual(['family', 'family', 'family']);
-    expect(summary).toBe('3 家族を走査（6 組）');
+    expect(summary).toBe('3 家族をスキャン（6 組）');
   });
 
   it('内訳を先に宣言する', async () => {
@@ -104,7 +104,7 @@ describe('runDiffGroupScan', () => {
 
     expect(ctx.failures).toEqual([{ title: '作品2', reason: '壊れています' }]);
     expect(ctx.advanced).toEqual(['family', 'family', 'family']);
-    expect(summary).toBe('3 家族を走査（2 組）、失敗 1');
+    expect(summary).toBe('3 家族をスキャン（2 組）、失敗 1');
   });
 
   it('中断されたら残りの doOne を呼ばない', async () => {

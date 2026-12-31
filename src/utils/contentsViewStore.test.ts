@@ -14,6 +14,7 @@ const baseValue: ContentsViewSettings = {
   columns: { sp: 1, tb: 2, pc: 3 },
   width: { basis: 'min', px: 280 },
   thumbnailFit: 'cover',
+  thumbnailPosition: 'center',
   tile: {
     mode: 'columns',
     columns: { sp: 3, tb: 4, pc: 6 },
@@ -97,6 +98,13 @@ describe('contentsViewStore: 即時反映と永続化', () => {
 
     resetContentsViewStoreForTest();
     expect(getContentsView().thumbnailFit).toBe('contain');
+  });
+
+  it('thumbnailPosition の変更が永続化され、リロード後も復元される', () => {
+    updateContentsView({ thumbnailPosition: 'top' });
+
+    resetContentsViewStoreForTest();
+    expect(getContentsView().thumbnailPosition).toBe('top');
   });
 
   it('tile 設定の変更が永続化され、リロード後も復元される', () => {
@@ -202,6 +210,10 @@ describe('contentsViewStore: 壊れた/旧形式の localStorage 値', () => {
     [
       '未知のサムネイル表示方法',
       '{"viewMode":"card","thumbnailFit":"fill","mode":"columns","columns":{"sp":1,"tb":2,"pc":9},"width":{"basis":"min","px":280}}'
+    ],
+    [
+      '未知の切り抜く位置',
+      '{"viewMode":"card","thumbnailPosition":"bottom","mode":"columns","columns":{"sp":1,"tb":2,"pc":9},"width":{"basis":"min","px":280}}'
     ]
   ])('壊れた値（%s）は無視して出荷時デフォルトを使う', (_label, raw) => {
     localStorage.setItem('ta:contents:view', raw);
@@ -232,6 +244,18 @@ describe('contentsViewStore: 壊れた/旧形式の localStorage 値', () => {
     resetContentsViewStoreForTest();
 
     expect(getContentsView().thumbnailFit).toBe('cover');
+    expect(getContentsView().columns.pc).toBe(5);
+  });
+
+  // thumbnailPosition も後から追加したキー。それまでに保存した設定は中央のまま開く
+  it('thumbnailPosition キーが無い旧形式の値も center として読める', () => {
+    localStorage.setItem(
+      'ta:contents:view',
+      '{"viewMode":"card","thumbnailFit":"cover","mode":"columns","columns":{"sp":1,"tb":2,"pc":5},"width":{"basis":"min","px":280}}'
+    );
+    resetContentsViewStoreForTest();
+
+    expect(getContentsView().thumbnailPosition).toBe('center');
     expect(getContentsView().columns.pc).toBe(5);
   });
 
@@ -324,6 +348,7 @@ describe('contentsViewStore: 旧形式からの移送', () => {
       columns: { sp: 1, tb: 2, pc: 7 },
       width: { basis: 'min', px: 280 },
       thumbnailFit: 'cover',
+      thumbnailPosition: 'center',
       tile: baseValue.tile
     });
   });

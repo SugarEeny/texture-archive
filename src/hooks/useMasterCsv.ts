@@ -37,7 +37,8 @@ export interface UseMasterCsvReturn {
   withBackup: boolean;
   setWithBackup: (value: boolean) => void;
   canApply: boolean;
-  download: () => Promise<void>;
+  /** `ids` を渡すとその行だけ、省略すると全件 */
+  download: (ids?: readonly number[]) => Promise<void>;
   selectFile: (file: File | null) => void;
   preview: () => Promise<void>;
   apply: () => Promise<void>;
@@ -69,19 +70,22 @@ export function useMasterCsv(
     safeSetItem(PROFILE_KEY, profile);
   }, []);
 
-  const download = useCallback(async () => {
-    setError(null);
-    setDownloading(true);
-    try {
-      const result = await api.downloadMasterCsv(kind, exportProfile);
-      triggerBlobDownload(result.blob, result.filename);
-    } catch (e) {
-      setError(messageOf(e, 'CSV の書き出しに失敗しました'));
-    } finally {
-      // finally に置くのが要点。失敗時に戻し忘れるとボタンが永久に disabled になる
-      setDownloading(false);
-    }
-  }, [kind, exportProfile]);
+  const download = useCallback(
+    async (ids?: readonly number[]) => {
+      setError(null);
+      setDownloading(true);
+      try {
+        const result = await api.downloadMasterCsv(kind, exportProfile, ids);
+        triggerBlobDownload(result.blob, result.filename);
+      } catch (e) {
+        setError(messageOf(e, 'CSV の書き出しに失敗しました'));
+      } finally {
+        // finally に置くのが要点。失敗時に戻し忘れるとボタンが永久に disabled になる
+        setDownloading(false);
+      }
+    },
+    [kind, exportProfile]
+  );
 
   const selectFile = useCallback((next: File | null) => {
     setFile(next);

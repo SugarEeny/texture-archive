@@ -77,6 +77,50 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
+describe('saveCreatorProfile: 同じ人の別のサイトのアカウント', () => {
+  const stored = () =>
+    db.collectedCreatorAccount.findMany({
+      select: { platformName: true, externalId: true, basis: true },
+      orderBy: { externalId: 'asc' }
+    });
+  const pix = { platform: 'サイトB', externalId: '100', basis: 'site' as const };
+
+  it('届いたものを溜め、送り直しで置き換える。無いサイトを仮登録しない', async () => {
+    await saveCreatorProfile(
+      db,
+      dataDir,
+      envelope({ accounts: [pix, { ...pix, externalId: '200', basis: 'link' }] })
+    );
+    expect(await stored()).toEqual([
+      { platformName: 'サイトB', externalId: '100', basis: 'site' },
+      { platformName: 'サイトB', externalId: '200', basis: 'link' }
+    ]);
+    expect(await db.platform.count({ where: { name: 'サイトB' } })).toBe(0);
+
+    const again = await saveCreatorProfile(db, dataDir, envelope({ accounts: [pix] }));
+    expect(again.outcome).toBe('updated');
+    expect(await stored()).toHaveLength(1);
+    const same = await saveCreatorProfile(db, dataDir, envelope({ accounts: [pix] }));
+    expect(same.outcome).toBe('unchanged');
+  });
+
+  it('相手の対応が分かっていれば、同じクリエイターへ反映する', async () => {
+    const other = await db.platform.create({ data: { name: 'サイトB' } });
+    const creator = await db.creator.create({ data: { name: 'みずたま' } });
+    await db.collectedPayeeCreator.create({
+      data: { platformId: other.id, payeeExternalId: '100', creatorId: creator.id }
+    });
+    const res = await saveCreatorProfile(
+      db,
+      dataDir,
+      envelope({ accounts: [pix], links: ['https://example.com/mizu'] })
+    );
+    expect(res.creatorId).toBe(creator.id);
+    expect(res.reflection?.links).toEqual({ added: 1, skipped: 0, failed: false });
+    expect(await db.creatorLink.count({ where: { creatorId: creator.id } })).toBe(1);
+  });
+});
+
 describe('saveCreatorProfile: 検証', () => {
   it('画像が不正（SVG・壊れた base64・10 MiB 超）なら 400 で何も作られない', async () => {
     const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64');

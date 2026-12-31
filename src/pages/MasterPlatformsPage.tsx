@@ -15,7 +15,10 @@ import type { PlatformFormSubmit } from '@/components/master/PlatformFormDialog'
 import { DeleteConfirmDialog } from '@/components/master/DeleteConfirmDialog';
 import { MasterFilterButton } from '@/components/master/filter/MasterFilterButton';
 import { MasterFilterChips } from '@/components/master/filter/MasterFilterChips';
-import { MASTER_FILTER_OPEN_INSET } from '@/components/master/filter/MasterFilterDrawer';
+import {
+  MASTER_FILTER_CONTENT,
+  masterFilterFrame
+} from '@/components/master/filter/masterFilterFrame';
 import { usePlatforms } from '@/hooks/usePlatforms';
 import { useMasterEditDelete } from '@/hooks/useMasterEditDelete';
 import { useTableSort } from '@/hooks/useTableSort';
@@ -29,10 +32,12 @@ import { PLATFORM_TYPE_LABELS } from '@/utils/platformTypeLabels';
 import { buildPlatformFilterDefs } from '@/utils/masterFilter/defs/platformFilters';
 import { cn } from '@/lib/utils';
 import { includesMatch } from '@/utils/kanaMatch';
+import { MASTER_SEARCH_PLACEHOLDER, matchesRecordId } from '@/utils/masterListFilter';
+import { countSortChoices, textSortChoices } from '@/utils/masterSort';
 
 const SORT_OPTIONS = [
-  { key: 'name', label: '名前順' },
-  { key: 'usageCount', label: '使用件数順' }
+  ...textSortChoices('name', '名前'),
+  ...countSortChoices('usageCount', '件数')
 ];
 
 // 引数を取らない定義なので、レンダーごとの再構築を避けてモジュールレベルに置く
@@ -89,12 +94,12 @@ export function MasterPlatformsPage() {
     });
 
   const searched = useMemo(
-    () => platforms.filter((p) => includesMatch(p.name, search)),
+    () => platforms.filter((p) => includesMatch(p.name, search) || matchesRecordId(p.id, search)),
     [platforms, search]
   );
   const { values, filtered, activeCount, chips, setValue, toggleMulti, clear, clearAll } =
     useMasterFilter(searched, FILTER_DEFS);
-  const { sorted, sortKey, sortDir, toggleSort } = useTableSort(
+  const { sorted, sortKey, sortDir, setSort } = useTableSort(
     filtered as unknown as Record<string, unknown>[]
   );
   const count = { shown: filtered.length, total: platforms.length };
@@ -150,27 +155,22 @@ export function MasterPlatformsPage() {
   };
 
   return (
-    <div
-      className={cn(
-        'h-full pt-5 transition-[padding]',
-        FLUSH_PX_MASTER,
-        filterOpen && MASTER_FILTER_OPEN_INSET
-      )}
-    >
-      <div className='mx-auto flex h-full max-w-5xl flex-col'>
+    <div className={cn('h-full pt-5', FLUSH_PX_MASTER, masterFilterFrame(filterOpen))}>
+      <div className={MASTER_FILTER_CONTENT}>
         <div className='flex-1 min-h-0'>
           <MasterTableLayout
             title='プラットフォーム情報'
             count={count}
             searchValue={search}
             onSearchChange={setSearch}
+            searchPlaceholder={MASTER_SEARCH_PLACEHOLDER}
             onAdd={() => setIsAddOpen(true)}
             sortControl={
               <MasterSortSelect
                 options={SORT_OPTIONS}
                 sortKey={sortKey as string | null}
                 sortDir={sortDir}
-                onToggle={toggleSort}
+                onChange={setSort}
               />
             }
             filterControl={

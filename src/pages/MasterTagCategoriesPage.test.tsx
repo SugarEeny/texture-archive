@@ -3,6 +3,8 @@ import { render, screen, within, act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MasterTagCategoriesPage } from './MasterTagCategoriesPage';
 import { api } from '../services/api';
+import { TagDataProvider } from '../contexts/TagDataProvider';
+import { useTagData } from '../contexts/useTagData';
 import type { TagCategoryWithCount } from '../services/api';
 
 vi.mock('../services/api');
@@ -10,15 +12,20 @@ vi.mock('../services/api');
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ isAdmin: true }) }));
 
 const mockCategories: TagCategoryWithCount[] = [
-  { id: 1, name: 'キャラクター', tagCount: 2 },
-  { id: 2, name: 'ジャンル', tagCount: 0 }
+  { id: 1, name: 'キャラクター', autoSplit: false, tagCount: 2 },
+  { id: 2, name: 'ジャンル', autoSplit: false, tagCount: 0 }
 ];
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.getTagCategoriesWithCount).mockResolvedValue(mockCategories);
   vi.mocked(api.getAllTagsWithDetails).mockResolvedValue([]);
-  vi.mocked(api.createTagCategory).mockResolvedValue({ id: 3, name: '新カテゴリ', tagCount: 0 });
+  vi.mocked(api.createTagCategory).mockResolvedValue({
+    id: 3,
+    name: '新カテゴリ',
+    autoSplit: false,
+    tagCount: 0
+  });
   vi.mocked(api.updateTagCategory).mockResolvedValue(undefined);
   vi.mocked(api.deleteTagCategory).mockResolvedValue(undefined);
 });
@@ -95,11 +102,43 @@ describe('MasterTagCategoriesPage', () => {
     expect(screen.getByRole('button', { name: 'CSV' })).toBeInTheDocument();
   });
 
-  it('行をクリックすると編集モーダルが開く', async () => {
+  it('行をクリックすると編集モーダルが開き、その行の ID が出る', async () => {
     await renderPage();
     await userEvent.click(getRowButton('キャラクター'));
     expect(screen.getByText('カテゴリーを編集')).toBeInTheDocument();
     expect(screen.getByDisplayValue('キャラクター')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ID 1 をコピー' })).toBeInTheDocument();
+  });
+
+  it('編集ダイアログに今の印が出て、変えるとその値で保存する', async () => {
+    vi.mocked(api.getTagCategoriesWithCount).mockResolvedValue([
+      mockCategories[0],
+      { id: 5, name: '衣装', autoSplit: true, tagCount: 0 }
+    ]);
+    await renderPage();
+    await userEvent.click(getRowButton('衣装'));
+    const dialog = within(getEditDialog());
+    expect(dialog.getByRole('radio', { name: 'あり' })).toBeChecked();
+    await userEvent.click(dialog.getByRole('radio', { name: 'なし' }));
+    await userEvent.click(dialog.getByRole('button', { name: '保存する' }));
+    expect(api.updateTagCategory).toHaveBeenCalledWith(5, { name: '衣装', autoSplit: false });
+  });
+
+  it('検索で絞っているときだけ、CSV の書き出しに範囲の選択肢が出る', async () => {
+    await renderPage();
+    await userEvent.type(screen.getByPlaceholderText('キーワード・ID で絞り込み'), 'ジャンル');
+    await userEvent.click(screen.getByRole('button', { name: 'CSV' }));
+    expect(screen.getByRole('radio', { name: '絞り込み中のタグカテゴリー（1件）' })).toBeChecked();
+    expect(
+      screen.getByRole('radio', { name: 'すべてのタグカテゴリー（2件）' })
+    ).toBeInTheDocument();
+  });
+
+  it('検索欄に ID を入れると、その ID の行だけが残る', async () => {
+    await renderPage();
+    await userEvent.type(screen.getByPlaceholderText('キーワード・ID で絞り込み'), '2');
+    expect(getRowButton('ジャンル')).toBeInTheDocument();
+    expect(screen.queryByText('キャラクター')).not.toBeInTheDocument();
   });
 
   it('一覧の行に「編集」「削除」ボタンは出ない（行が 1 つのボタン）', async () => {
@@ -107,6 +146,59 @@ describe('MasterTagCategoriesPage', () => {
     expect(screen.queryByRole('button', { name: '編集' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '削除' })).not.toBeInTheDocument();
     expect(within(getItemByName('ジャンル')).getAllByRole('button')).toHaveLength(1);
+  });
+});
+
+describe('MasterTagCategoriesPage（ほかの画面への反映）', () => {
+  /** タグの取り込み・作品の追加画面などが読む、アプリ全体のカテゴリー */
+  function AppCategories() {
+    const { tagCategories } = useTagData();
+    return (
+      <output aria-label='アプリ全体'>{`[${tagCategories.map((c) => c.name).join('、')}]`}</output>
+    );
+  }
+  async function renderWithApp(before: string[], after: string[]) {
+    const list = (names: string[]) =>
+      names.map((name, i) => ({ id: i + 1, name, autoSplit: false }));
+    vi.mocked(api.getAllTags).mockResolvedValue([]);
+    vi.mocked(api.getTagCategories).mockResolvedValueOnce(list(before));
+    vi.mocked(api.getTagCategories).mockResolvedValue(list(after));
+    await act(async () => {
+      render(
+        <TagDataProvider>
+          <MasterTagCategoriesPage />
+          <AppCategories />
+        </TagDataProvider>
+      );
+    });
+    expect(screen.getByLabelText('アプリ全体')).toHaveTextContent(`[${before.join('、')}]`);
+  }
+  const expectApp = (text: string) =>
+    waitFor(() => expect(screen.getByLabelText('アプリ全体').textContent).toBe(`[${text}]`));
+
+  it('追加', async () => {
+    await renderWithApp(['ジャンル'], ['ジャンル', '衣装']);
+    await userEvent.click(screen.getByRole('button', { name: '追加' }));
+    const dialog = within(screen.getByRole('dialog'));
+    await userEvent.type(dialog.getByRole('textbox'), '衣装');
+    await userEvent.click(dialog.getByRole('button', { name: '保存する' }));
+    await expectApp('ジャンル、衣装');
+  });
+
+  it('改名', async () => {
+    await renderWithApp(['ジャンル'], ['分野']);
+    await userEvent.click(getRowButton('ジャンル'));
+    await userEvent.type(screen.getByDisplayValue('ジャンル'), 'ズ');
+    await userEvent.click(within(getEditDialog()).getByRole('button', { name: '保存する' }));
+    await expectApp('分野');
+  });
+
+  it('削除', async () => {
+    await renderWithApp(['キャラクター', 'ジャンル'], ['キャラクター']);
+    await userEvent.click(getRowButton('ジャンル'));
+    await userEvent.click(within(getEditDialog()).getByRole('button', { name: '削除' }));
+    await userEvent.click(within(getConfirmDialog()).getByRole('button', { name: '削除する' }));
+    await expectApp('キャラクター');
   });
 });
 

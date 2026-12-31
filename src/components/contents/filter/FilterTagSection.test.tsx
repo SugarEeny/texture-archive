@@ -53,8 +53,8 @@ const tag4: TagSuggestion = {
   primaryParentTitle: null
 };
 const tagCategories = [
-  { id: 10, name: 'ジャンル' },
-  { id: 20, name: 'テーマ' }
+  { id: 10, name: 'ジャンル', autoSplit: false },
+  { id: 20, name: 'テーマ', autoSplit: false }
 ];
 
 describe('FilterTagSection', () => {

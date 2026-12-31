@@ -4,6 +4,8 @@ import { api, TagSuggestion } from '../services/api';
 import { useTagData } from '../contexts/useTagData';
 import { isImeKeyEvent } from '../utils/imeGuard';
 import { isSameEntityName } from '../utils/entityNameMatch';
+import { invalidateFilterTagData } from './useFilterTagData';
+import { useOrderedTags } from './useOrderedTags';
 
 export interface TagEntry {
   id: number | null;
@@ -15,6 +17,7 @@ export function useTagForm(setError: (msg: string | null) => void) {
   const [tags, setTags] = useState<TagEntry[]>([]);
   const [tagInput, setTagInput] = useState('');
   const { allTags, tagCategories, addTagLocal } = useTagData();
+  const orderedTags = useOrderedTags(allTags);
   const [selectedTagCategoryId, setSelectedTagCategoryId] = useState<number | null | undefined>(
     undefined // undefined = 「全て」タブ
   );
@@ -29,7 +32,7 @@ export function useTagForm(setError: (msg: string | null) => void) {
     const currentNames = new Set(tags.map((t) => t.name));
     const q = tagInput.trim();
     return (
-      allTags
+      orderedTags
         .filter((t) => !currentNames.has(t.name))
         .filter((t) =>
           selectedTagCategoryId === undefined
@@ -41,9 +44,8 @@ export function useTagForm(setError: (msg: string | null) => void) {
         // 別名でも引ける。統合・分割で旧名を別名に落とす運用をしているので、
         // 旧名しか覚えていない入力でも候補に出したい
         .filter((t) => !q || includesMatch(t.name, q) || t.aliases.some((a) => includesMatch(a, q)))
-        .sort((a, b) => b.usageCount - a.usageCount)
     );
-  }, [allTags, tags, tagInput, selectedTagCategoryId]);
+  }, [orderedTags, tags, tagInput, selectedTagCategoryId]);
 
   const removeTag = useCallback((index: number) => {
     setTags((prev) => prev.filter((_, i) => i !== index));
@@ -119,21 +121,23 @@ export function useTagForm(setError: (msg: string | null) => void) {
   const handleNewTagConfirm = useCallback(
     async (name: string, categoryId: number | null, parentIds: number[]) => {
       try {
-        const created = await api.createTag({ name, categoryId, parentIds });
-        setTags((prev) => [
-          ...prev,
-          { id: created.id, name: created.name, primaryParentTitle: null }
-        ]);
+        // タグのマスタ画面と同じく、最初に選んだ親を主の親（名前の横に出る親）にする
+        const primaryParentId = parentIds[0] ?? null;
+        const primaryParentTitle = allTags.find((t) => t.id === primaryParentId)?.name ?? null;
+        const created = await api.createTag({ name, categoryId, parentIds, primaryParentId });
+        setTags((prev) => [...prev, { id: created.id, name: created.name, primaryParentTitle }]);
         addTagLocal({
           id: created.id,
           name: created.name,
           categoryId: created.categoryId,
-          primaryParentTitle: null,
+          primaryParentTitle,
           parentIds,
           // 作ったばかりのタグに別名は無い
           aliases: [],
           usageCount: 0
         });
+        // 作品一覧の絞り込みは別に一覧を持っている
+        invalidateFilterTagData();
         setTagInput('');
         setNewTagDialog(null);
       } catch (err) {
@@ -144,7 +148,7 @@ export function useTagForm(setError: (msg: string | null) => void) {
         throw err;
       }
     },
-    [setError, addTagLocal]
+    [setError, addTagLocal, allTags]
   );
 
   /** タグ入力欄を経由しない導線（メタデータ取り込み等）から新規タグ作成を開く */

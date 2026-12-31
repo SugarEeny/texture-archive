@@ -187,6 +187,25 @@ export const router = createBrowserRouter([
           Component: (await import('./pages/InboxPublishersPage')).default
         })
       },
+      // 採録に出てくる未登録のタグを、登録・別名・「出さない」に決める（admin 限定。認可の実体はサーバー側）
+      {
+        path: 'inbox/tags',
+        lazy: async () => ({ Component: (await import('./pages/InboxTagsPage')).default })
+      },
+      // NAS のフォルダから作品をまとめて取り込む（admin 限定。認可の実体はサーバー側）
+      {
+        path: 'inbox/folders',
+        lazy: async () => ({
+          Component: (await import('./pages/InboxFoldersPage')).default
+        })
+      },
+      // 取り込み済みの元ファイルを、中身を確かめてから消す（admin 限定。認可の実体はサーバー側）
+      {
+        path: 'inbox/folders/cleanup',
+        lazy: async () => ({
+          Component: (await import('./pages/InboxFolderCleanupPage')).default
+        })
+      },
       // 採録を既にある作品へまとめて反映する（初回移行が主な用途）
       {
         path: 'inbox/apply',

@@ -121,6 +121,31 @@ describe('creatorProfileEnvelopeSchema', () => {
     });
   });
 
+  describe('accounts', () => {
+    const account = { platform: 'サイトB', externalId: '100', basis: 'link' };
+
+    it('同じサイト・ID が 2 度あれば 1 つにし、サイト自身が示すほうを残す', () => {
+      const accounts = [account, { ...account, basis: 'site' }, account];
+      expect(
+        creatorProfileEnvelopeSchema.parse(withCreator({ accounts })).creator.accounts
+      ).toEqual([{ ...account, basis: 'site' }]);
+    });
+
+    it('根拠が表に無い・ID が無い・知らないキー・31 件は拒否する', () => {
+      const bad = [
+        [{ ...account, basis: 'name' }],
+        [{ platform: 'サイトB', basis: 'link' }],
+        [{ ...account, url: 'https://example.com' }],
+        Array.from({ length: 31 }, (_, i) => ({ ...account, externalId: String(i) }))
+      ];
+      for (const accounts of bad) {
+        expect(creatorProfileEnvelopeSchema.safeParse(withCreator({ accounts })).success).toBe(
+          false
+        );
+      }
+    });
+  });
+
   describe('description', () => {
     it('5,000 字は通り 5,001 字は失敗', () => {
       expect(

@@ -8,6 +8,7 @@
 import type { CollectedResolved } from '../../../server/helpers/inbox/collectedDtoTypes';
 import { collectedReleaseDateTime } from '../releaseDateTime';
 import type { ExtractedMetadata } from '../fileMetadata/types';
+import { canonicalTags } from './canonicalTags';
 
 export interface CollectedMetadataOptions {
   /** 金額の欄が持つ通貨。無い通貨の定価は載せない（Select に出せない値を入れない） */
@@ -25,23 +26,25 @@ export function buildCollectedMetadata(
   const { payload } = collected;
   const ids = resolved.resolved;
   const release = collectedReleaseDateTime(payload);
+  const tags = canonicalTags(ids.tags);
 
   const metadata: ExtractedMetadata = {
     source: 'collected',
     title: payload.title,
     altTitle: payload.altTitle,
-    // サイト上の ID（対応表）で決まったときは**マスタの名前**。欄に出る名前 = 保存される作者にする
-    // （サイトの表記が改名前でも、名前で引き直した別人が保存されない）
+    // サイト上の ID（対応表）で決まったときは**マスタの名前**、末尾にイベントなどの告知が付いていれば
+    // 除いた名前。欄に出る名前 = 保存される作者にする（名前で引き直した別人が保存されない）
     primaryCreator: ids.primaryCreator?.creatorName ?? payload.primaryCreator,
     // 役割と id はサーバが対応表 / マスタから引いたもの。payload.creators と同順
     creators: ids.creators.map((c) => ({
-      name: c.name,
+      name: c.creatorName ?? c.name,
       sourceRole: c.sourceRole,
       roleId: c.roleId,
       creatorId: c.creatorId
     })),
-    tagNames: ids.tags.map((t) => t.name),
-    tagIds: ids.tags.map((t) => t.tagIds),
+    // 別名は本来の名前で 1 つにまとめる（届いた表記のままだと要確認に未登録として並ぶ）
+    tagNames: tags.map((t) => t.name),
+    tagIds: tags.map((t) => t.tagIds),
     // 主たる作者と同じく、サイト上の ID で決まったときは**マスタの名前**（欄に出る名前 = 保存される名前）
     publisher: ids.publisher?.publisherName ?? payload.publisher,
     seriesName: payload.seriesName,

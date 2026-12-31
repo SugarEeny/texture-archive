@@ -5,7 +5,8 @@ import { SECTION_PAGES, findActivePage } from './sectionPageDefs';
 /**
  * 取り込みの配下ページと「まだ片付いていない件数」の種類の対応。
  * 汎用の SectionPage に件数の知識を持たせないよう、取り込み専用の表をここに置く
- * （全ページを網羅していることはテストで固定）
+ * （網羅していることはテストで固定。フォルダからの取り込みは、片付ける「届いたもの」が無いので件数を持たない。
+ * タグは、決めなくてよいものが多く残り続けるので、印を出さない）
  */
 export const INBOX_COUNT_KEY: Readonly<Record<string, keyof InboxCountsResponse>> = {
   '/inbox': 'metadata',

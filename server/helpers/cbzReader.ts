@@ -177,6 +177,17 @@ export async function listCbzImageEntryNames(filePath: string): Promise<string[]
   }
 }
 
+/** cbz 内の画像の、展開した後の大きさ（書庫の目次に書いてある値。画像そのものは読まない） */
+export async function listCbzImageSizes(filePath: string): Promise<number[]> {
+  const reader = await openCbzReader(filePath);
+  try {
+    const images = await listImageEntries(reader, filePath);
+    return images.map((e) => e.uncompressedSize);
+  } finally {
+    await reader.close().catch(() => {});
+  }
+}
+
 export async function* iterateCbzImageBuffers(
   filePath: string
 ): AsyncGenerator<{ name: string; buffer: Buffer }> {

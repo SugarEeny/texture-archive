@@ -11,20 +11,20 @@ import { masterDeleteReason } from '@/utils/masterDeleteReason';
 import { useTagCategoriesState } from './MasterTagsPage/useTagCategoriesState';
 import type { TagCategoryWithCount } from '@/services/api';
 import { FLUSH_PX_MASTER } from '@/utils/safeArea';
+import { MASTER_SEARCH_PLACEHOLDER } from '@/utils/masterListFilter';
+import { countSortChoices, textSortChoices } from '@/utils/masterSort';
 
-const SORT_OPTIONS = [
-  { key: 'name', label: '名前順' },
-  { key: 'tagCount', label: 'タグ件数順' }
-];
+const SORT_OPTIONS = [...textSortChoices('name', '名前'), ...countSortChoices('tagCount', 'タグ')];
 
 export function MasterTagCategoriesPage() {
   const {
     refreshAfterImport,
     filteredCategories,
+    csvSelection,
     sorted,
     sortKey,
     sortDir,
-    toggleSort,
+    setSort,
     isLoading,
     createCategory,
     updateCategory,
@@ -46,16 +46,23 @@ export function MasterTagCategoriesPage() {
         <div className='flex-1 min-h-0'>
           <MasterTableLayout
             title='タグカテゴリー'
-            actions={<MasterCsvButton kind='tag-categories' onImported={refreshAfterImport} />}
+            actions={
+              <MasterCsvButton
+                kind='tag-categories'
+                onImported={refreshAfterImport}
+                selection={csvSelection}
+              />
+            }
             searchValue={categorySearch}
             onSearchChange={setCategorySearch}
+            searchPlaceholder={MASTER_SEARCH_PLACEHOLDER}
             onAdd={() => setIsAddCatOpen(true)}
             sortControl={
               <MasterSortSelect
                 options={SORT_OPTIONS}
                 sortKey={sortKey as string | null}
                 sortDir={sortDir}
-                onToggle={toggleSort}
+                onChange={setSort}
               />
             }
           >
@@ -79,8 +86,8 @@ export function MasterTagCategoriesPage() {
         open={isAddCatOpen}
         onOpenChange={setIsAddCatOpen}
         title='カテゴリーを追加'
-        onSubmit={async ({ name }) => {
-          await createCategory(name);
+        onSubmit={async (data) => {
+          await createCategory(data);
           setIsAddCatOpen(false);
         }}
       />
@@ -92,10 +99,10 @@ export function MasterTagCategoriesPage() {
           if (!open) closeEdit();
         }}
         title='カテゴリーを編集'
-        initialValues={editTarget ? { name: editTarget.name } : undefined}
+        initialValues={editTarget ?? undefined}
         actions={editActions}
-        onSubmit={async ({ name }) => {
-          await updateCategory(editTarget!.id, name);
+        onSubmit={async (data) => {
+          await updateCategory(editTarget!.id, data);
           closeEdit();
         }}
       />

@@ -1,5 +1,4 @@
 import path from 'path';
-import type { Response } from 'express';
 import type { PrismaClient } from '../../../helpers/prismaClient';
 import {
   buildContentPath,
@@ -16,8 +15,8 @@ import { syncCreators, syncTags } from '../../../helpers/syncAssignments';
 import { finalizePdfContent } from '../../../helpers/pdf/finalizePdfContent';
 import { generateVideoThumbnailIfMissing } from '../../../helpers/video/finalizeVideoThumbnail';
 import { generateRenderedThumbnailIfMissing } from '../../../helpers/renderedImage/finalizeRenderedThumbnail';
-import { writeFinalizeEvent, makeHashProgress } from '../../../helpers/finalizeStream';
-import type { StepCode } from '../../../helpers/finalizeStream';
+import { makeHashProgress } from '../../../helpers/finalizeStream';
+import type { FinalizeEmit, StepCode } from '../../../helpers/finalizeStream';
 import { genFromCbz, genSavedImages, genEmpty } from './imageGenerators';
 import { countHashTargets } from './slotCounters';
 
@@ -33,7 +32,8 @@ export interface VariantSlotInput {
 export interface VariantSlotParams {
   db: PrismaClient;
   dataDir: string;
-  res: Response;
+  /** 進捗の出し先。HTTP の応答とは限らない */
+  emit: FinalizeEmit;
   /** 親コンテンツ ID */
   contentId: number;
   parentTitle: string;
@@ -57,7 +57,7 @@ export async function processVariantSlot(params: VariantSlotParams): Promise<num
   const {
     db,
     dataDir,
-    res,
+    emit,
     contentId,
     parentTitle,
     slot,
@@ -109,7 +109,7 @@ export async function processVariantSlot(params: VariantSlotParams): Promise<num
   });
 
   const emitHash = (done: number, total: number, ord: number, cnt: number) =>
-    writeFinalizeEvent(res, {
+    emit({
       type: 'progress',
       step: 'hashing',
       done,

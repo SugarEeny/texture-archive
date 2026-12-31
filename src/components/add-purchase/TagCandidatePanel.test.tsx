@@ -60,14 +60,14 @@ describe('TagCandidatePanel', () => {
 
   it('タグ一覧が表示される', () => {
     render(<TagCandidatePanel {...defaultProps} />);
-    expect(screen.getByText('+ SF (ジャンル)')).toBeInTheDocument();
-    expect(screen.getByText('+ 百合 (ジャンル)')).toBeInTheDocument();
+    expect(screen.getByText('+ SF')).toBeInTheDocument();
+    expect(screen.getByText('+ 百合')).toBeInTheDocument();
   });
 
   it('タグをクリックすると onTagClick が呼ばれる', () => {
     const onTagClick = vi.fn();
     render(<TagCandidatePanel {...defaultProps} onTagClick={onTagClick} />);
-    fireEvent.click(screen.getByText('+ SF (ジャンル)'));
+    fireEvent.click(screen.getByText('+ SF'));
     expect(onTagClick).toHaveBeenCalledWith(suggestions[0]);
   });
 
@@ -114,7 +114,7 @@ describe('TagCandidatePanel', () => {
 
   it('tagPrefix なしで表示される', () => {
     render(<TagCandidatePanel {...defaultProps} tagPrefix='' />);
-    expect(screen.getByText('SF (ジャンル)')).toBeInTheDocument();
+    expect(screen.getByText('SF')).toBeInTheDocument();
   });
 
   it('左ボタンクリックで前のカテゴリーが選択される', () => {

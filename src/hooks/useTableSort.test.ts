@@ -15,35 +15,26 @@ describe('useTableSort', () => {
     expect(result.current.sortKey).toBeNull();
   });
 
-  it('toggleSort でキーを指定すると昇順ソートされる', () => {
+  it('昇順で並べ替える', () => {
     const { result } = renderHook(() => useTableSort(data));
-    act(() => result.current.toggleSort('name'));
+    act(() => result.current.setSort('name', 'asc'));
     expect(result.current.sorted.map((d) => d.name)).toEqual(['Alice', 'Bob', 'Charlie']);
     expect(result.current.sortDir).toBe('asc');
   });
 
-  it('同じキーで2回 toggleSort すると降順になる', () => {
-    const { result } = renderHook(() => useTableSort(data));
-    act(() => result.current.toggleSort('score'));
-    act(() => result.current.toggleSort('score'));
-    expect(result.current.sorted.map((d) => d.score)).toEqual([30, 20, 10]);
+  it('setSort は項目と向きをまとめて決める。null はどちらの向きでも末尾', () => {
+    const rows = [{ n: 2 }, { n: null }, { n: 3 }, { n: 1 }];
+    const { result } = renderHook(() => useTableSort(rows));
+    act(() => result.current.setSort('n', 'desc'));
+    expect(result.current.sorted.map((d) => d.n)).toEqual([3, 2, 1, null]);
     expect(result.current.sortDir).toBe('desc');
-  });
-
-  it('別のキーに切り替えると昇順にリセットされる', () => {
-    const { result } = renderHook(() => useTableSort(data));
-    act(() => result.current.toggleSort('score'));
-    act(() => result.current.toggleSort('score'));
-    // score 降順の状態で name に切り替え
-    act(() => result.current.toggleSort('name'));
-    expect(result.current.sortKey).toBe('name');
-    expect(result.current.sortDir).toBe('asc');
-    expect(result.current.sorted[0].name).toBe('Alice');
+    act(() => result.current.setSort('n', 'asc'));
+    expect(result.current.sorted.map((d) => d.n)).toEqual([1, 2, 3, null]);
   });
 
   it('数値フィールドを正しくソートする', () => {
     const { result } = renderHook(() => useTableSort(data));
-    act(() => result.current.toggleSort('score'));
+    act(() => result.current.setSort('score', 'asc'));
     expect(result.current.sorted.map((d) => d.score)).toEqual([10, 20, 30]);
   });
 
@@ -54,7 +45,7 @@ describe('useTableSort', () => {
       { name: 'Charlie', icon: '/c.png' }
     ];
     const { result } = renderHook(() => useTableSort(withNull));
-    act(() => result.current.toggleSort('icon'));
+    act(() => result.current.setSort('icon', 'asc'));
     const icons = result.current.sorted.map((d) => d.icon);
     expect(icons[icons.length - 1]).toBeNull();
   });
@@ -62,7 +53,7 @@ describe('useTableSort', () => {
   it('元データを破壊しない（immutable）', () => {
     const original = [...data];
     const { result } = renderHook(() => useTableSort(data));
-    act(() => result.current.toggleSort('name'));
+    act(() => result.current.setSort('name', 'asc'));
     expect(data).toEqual(original);
   });
 });

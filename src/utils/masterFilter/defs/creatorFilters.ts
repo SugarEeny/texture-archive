@@ -18,6 +18,7 @@ export function buildCreatorFilterDefs(
       options: creatorTypes.map((t) => ({ id: t.id, label: t.name })),
       resolveLabel: (id) => creatorTypes.find((t) => t.id === id)?.name ?? null,
       valuesOf: (c) => c.roleIds,
+      allowMatchAll: true,
       labelsReady
     },
     {

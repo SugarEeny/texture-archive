@@ -1,8 +1,12 @@
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { UnifiedModal } from '@/components/UnifiedModal';
+import { ModalScrollLayout } from '@/components/common/ModalScrollLayout';
+import { MasterDialogHeading } from '@/components/master/MasterDialogHeading';
+import { skipRecordIdOnOpen } from '@/components/master/recordIdFocus';
 import { MasterDialogFooter } from '@/components/master/MasterDialogFooter/MasterDialogFooter';
 import type { MasterDialogActions } from '@/components/master/MasterDialogFooter/types';
+import { PanelSliderLayout } from '@/components/add-purchase/PanelSliderLayout';
 import { TagCandidatePanel } from '@/components/add-purchase/TagCandidatePanel';
 import { AliasChipPanel } from './AliasChipPanel';
 import { TagAdultField } from './TagAdultField';
@@ -79,91 +83,104 @@ export function TagFormDialog({
       closeOnBrowserBack
       open={open}
       onOpenChange={onOpenChange}
-      className='w-full max-w-2xl max-h-full overflow-y-auto p-6'
+      onOpenAutoFocus={skipRecordIdOnOpen}
+      className='flex max-h-full w-full max-w-2xl flex-col'
     >
-      <h2 className='text-lg font-semibold mb-4'>{title}</h2>
-      <div className='flex flex-col gap-4'>
-        {/* 画像（編集時だけ。作成時はまだ id が無く、作品の候補も無い） */}
-        {initialValues && (
-          <div>
-            <Label className='mb-1 block'>画像</Label>
-            <TagImageField tagId={initialValues.id} tagName={initialValues.name} pick={image} />
-          </div>
-        )}
+      <ModalScrollLayout
+        footer={
+          <MasterDialogFooter
+            onCancel={() => onOpenChange(false)}
+            onSave={handleSubmit}
+            saveDisabled={!isValid || !hasChanges || isSubmitting}
+            actions={footerActions}
+          />
+        }
+      >
+        <MasterDialogHeading title={title} recordId={initialValues?.id} />
+        <div className='flex flex-col gap-4'>
+          {/* 画像（編集時だけ。作成時はまだ id が無く、作品の候補も無い） */}
+          {initialValues && (
+            <div>
+              <Label className='mb-1 block'>画像</Label>
+              <TagImageField tagId={initialValues.id} tagName={initialValues.name} pick={image} />
+            </div>
+          )}
 
-        {/* タイトル */}
-        <div className='flex gap-4'>
-          <div className='flex-1'>
-            <Label className='mb-1 block'>タグ名</Label>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder='タグ名'
-              className={cn(initialValues && name.trim() !== initialValues.name && MODIFIED_BORDER)}
-            />
-          </div>
-          {/* カテゴリー */}
-          <div className='w-40'>
-            <Label className='mb-1 block'>カテゴリー</Label>
-            {/* 「未分類」は空の SelectItem では作れない（Radix が value='' を弾く）。
+          {/* タイトル */}
+          <div className='flex gap-4'>
+            <div className='flex-1'>
+              <Label className='mb-1 block'>タグ名</Label>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder='タグ名'
+                className={cn(
+                  initialValues && name.trim() !== initialValues.name && MODIFIED_BORDER
+                )}
+              />
+            </div>
+            {/* カテゴリー */}
+            <div className='w-40'>
+              <Label className='mb-1 block'>カテゴリー</Label>
+              {/* 「未分類」は空の SelectItem では作れない（Radix が value='' を弾く）。
                 root の value='' は合法なので placeholder に置き、外す導線は × に出す */}
-            <ClearableSelect
-              value={categoryId === null ? '' : String(categoryId)}
-              onValueChange={(v) => setCategoryId(v === '' ? null : Number(v))}
-              onClear={() => setCategoryId(null)}
-              placeholder='未分類'
-              triggerAriaLabel='カテゴリー'
-              clearAriaLabel='カテゴリーを未分類に戻す'
-              triggerClassName={cn(
-                'w-full',
-                initialValues && categoryId !== initialValues.categoryId && MODIFIED_BORDER
-              )}
-              contentClassName='z-[80]'
-            >
-              {categories.map((c) => (
-                <SelectItem key={c.id} value={String(c.id)}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </ClearableSelect>
+              <ClearableSelect
+                value={categoryId === null ? '' : String(categoryId)}
+                onValueChange={(v) => setCategoryId(v === '' ? null : Number(v))}
+                onClear={() => setCategoryId(null)}
+                placeholder='未分類'
+                triggerAriaLabel='カテゴリー'
+                clearAriaLabel='カテゴリーを未分類に戻す'
+                triggerClassName={cn(
+                  'w-full',
+                  initialValues && categoryId !== initialValues.categoryId && MODIFIED_BORDER
+                )}
+                contentClassName='z-[80]'
+              >
+                {categories.map((c) => (
+                  <SelectItem key={c.id} value={String(c.id)}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </ClearableSelect>
+            </div>
+          </div>
+
+          {/* 別名 */}
+          <AliasChipPanel state={aliases} />
+
+          <TagAdultField value={adult} onChange={setAdult} />
+
+          {/* 親タグ選択（@container: PanelSliderLayout が 2 列 / 切り替えをこの幅で決める） */}
+          <div className='@container'>
+            <Label className='mb-2 block'>親タグ</Label>
+            <PanelSliderLayout
+              rightLabel='選択済み'
+              rightCount={parentEntries.length}
+              left={
+                <TagCandidatePanel
+                  categories={candidateCategories}
+                  suggestions={suggestions}
+                  selectedCategoryId={selectedCategoryId}
+                  onCategoryChange={setSelectedCategoryId}
+                  onTagClick={handleTagClick}
+                  filterText={filterText}
+                  onFilterChange={setFilterText}
+                  tagPrefix='+ '
+                />
+              }
+              right={
+                <TagParentPanel
+                  tags={parentEntries}
+                  primaryId={primaryId}
+                  onRemove={handleRemove}
+                  onSetPrimary={handleSetPrimary}
+                />
+              }
+            />
           </div>
         </div>
-
-        {/* 別名 */}
-        <AliasChipPanel state={aliases} />
-
-        <TagAdultField value={adult} onChange={setAdult} />
-
-        {/* 親タグ選択 */}
-        <div>
-          <Label className='mb-2 block'>親タグ</Label>
-          <div className='grid grid-cols-2 gap-3'>
-            <TagCandidatePanel
-              categories={candidateCategories}
-              suggestions={suggestions}
-              selectedCategoryId={selectedCategoryId}
-              onCategoryChange={setSelectedCategoryId}
-              onTagClick={handleTagClick}
-              filterText={filterText}
-              onFilterChange={setFilterText}
-              tagPrefix='+ '
-            />
-            <TagParentPanel
-              tags={parentEntries}
-              primaryId={primaryId}
-              onRemove={handleRemove}
-              onSetPrimary={handleSetPrimary}
-            />
-          </div>
-        </div>
-
-        <MasterDialogFooter
-          onCancel={() => onOpenChange(false)}
-          onSave={handleSubmit}
-          saveDisabled={!isValid || !hasChanges || isSubmitting}
-          actions={footerActions}
-        />
-      </div>
+      </ModalScrollLayout>
     </UnifiedModal>
   );
 }

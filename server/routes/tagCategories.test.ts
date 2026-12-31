@@ -106,6 +106,43 @@ describe('PUT /api/tag-categories/:id', () => {
   });
 });
 
+describe('分ける印（autoSplit）', () => {
+  const listed = async (id: number) => {
+    const { body } = await request(app).get('/api/tag-categories');
+    return (body as { id: number; autoSplit: boolean }[]).find((c) => c.id === id)?.autoSplit;
+  };
+
+  it('付けて作ると、一覧でも付いている。指定が無ければ付かない', async () => {
+    const on = await request(app)
+      .post('/api/tag-categories')
+      .send({ name: `${TEST_PREFIX}衣装`, autoSplit: true });
+    const off = await request(app)
+      .post('/api/tag-categories')
+      .send({ name: `${TEST_PREFIX}属性` });
+    expect([on.body.autoSplit, off.body.autoSplit]).toEqual([true, false]);
+    expect([await listed(on.body.id), await listed(off.body.id)]).toEqual([true, false]);
+  });
+
+  it('更新で付け外しでき、送らなければ今のまま', async () => {
+    const name = `${TEST_PREFIX}衣装`;
+    const { id } = await db.tagCategory.create({ data: { name } });
+    const put = (body: object) => request(app).put(`/api/tag-categories/${id}`).send(body);
+    await put({ name, autoSplit: true }).expect(200);
+    expect(await listed(id)).toBe(true);
+    await put({ name: `${name}2` }).expect(200);
+    expect(await listed(id)).toBe(true);
+    await put({ name, autoSplit: false }).expect(200);
+    expect(await listed(id)).toBe(false);
+  });
+
+  it('真偽値でなければ 400 で断る', async () => {
+    const res = await request(app)
+      .post('/api/tag-categories')
+      .send({ name: `${TEST_PREFIX}衣装`, autoSplit: 'true' });
+    expect(res.status).toBe(400);
+  });
+});
+
 describe('DELETE /api/tag-categories/:id', () => {
   it('タグが紐づいていないカテゴリーを削除できる', async () => {
     const cat = await db.tagCategory.create({ data: { name: `${TEST_PREFIX}削除対象` } });

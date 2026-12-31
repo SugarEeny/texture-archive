@@ -8,7 +8,10 @@ import { SubscriptionContractRow } from '@/components/master/SubscriptionContrac
 import { SubscriptionContractFormDialog } from '@/components/master/SubscriptionContractFormDialog';
 import { MasterFilterButton } from '@/components/master/filter/MasterFilterButton';
 import { MasterFilterChips } from '@/components/master/filter/MasterFilterChips';
-import { MASTER_FILTER_OPEN_INSET } from '@/components/master/filter/MasterFilterDrawer';
+import {
+  MASTER_FILTER_CONTENT,
+  masterFilterFrame
+} from '@/components/master/filter/masterFilterFrame';
 import { useSubscriptionContracts } from '@/hooks/useSubscriptionContracts';
 import { useMasterEditDelete } from '@/hooks/useMasterEditDelete';
 import { useSubscriptionPlans } from '@/hooks/useSubscriptionPlans';
@@ -22,11 +25,15 @@ import { creatorDisplayLabel } from '@/utils/creatorDisplayLabel';
 import { buildContractFilterDefs } from '@/utils/masterFilter/defs/contractFilters';
 import { cn } from '@/lib/utils';
 import { includesMatch } from '@/utils/kanaMatch';
+import { MASTER_SEARCH_PLACEHOLDER, matchesRecordId } from '@/utils/masterListFilter';
+import { textSortChoices, type SortChoice } from '@/utils/masterSort';
 
-const SORT_OPTIONS = [
-  { key: 'targetName', label: '対象順' },
-  { key: 'amount', label: '金額順' },
-  { key: 'startedAt', label: '開始日順' }
+const SORT_OPTIONS: SortChoice[] = [
+  ...textSortChoices('targetName', '対象'),
+  { key: 'amount', dir: 'desc', label: '金額が高い順' },
+  { key: 'amount', dir: 'asc', label: '金額が低い順' },
+  { key: 'startedAt', dir: 'desc', label: '開始日が新しい順' },
+  { key: 'startedAt', dir: 'asc', label: '開始日が古い順' }
 ];
 
 /** 決済から取り込んだ契約を消すと、結ばれていた決済は未取り込みへ戻る（サーバーは SetNull）ことを伝える */
@@ -57,7 +64,10 @@ export function SubscriptionContractsTab() {
 
   const searched = useMemo(() => {
     return contracts.filter(
-      (c) => includesMatch(c.targetName, search) || includesMatch(c.note ?? '', search)
+      (c) =>
+        includesMatch(c.targetName, search) ||
+        includesMatch(c.note ?? '', search) ||
+        matchesRecordId(c.id, search)
     );
   }, [contracts, search]);
 
@@ -72,26 +82,21 @@ export function SubscriptionContractsTab() {
     useMasterFilter(searched, filterDefs);
 
   // 既定（sortKey=null）はサーバーの並び順 = 開始日の新しい順
-  const { sorted, sortKey, sortDir, toggleSort } = useTableSort(
+  const { sorted, sortKey, sortDir, setSort } = useTableSort(
     filtered as unknown as Record<string, unknown>[]
   );
   const count = { shown: filtered.length, total: contracts.length };
 
   return (
-    <div
-      className={cn(
-        'h-full pt-5 transition-[padding]',
-        FLUSH_PX_MASTER,
-        filterOpen && MASTER_FILTER_OPEN_INSET
-      )}
-    >
-      <div className='mx-auto flex h-full max-w-5xl flex-col'>
+    <div className={cn('h-full pt-5', FLUSH_PX_MASTER, masterFilterFrame(filterOpen))}>
+      <div className={MASTER_FILTER_CONTENT}>
         <div className='flex-1 min-h-0'>
           <MasterTableLayout
             title='サブスク契約'
             count={count}
             searchValue={search}
             onSearchChange={setSearch}
+            searchPlaceholder={MASTER_SEARCH_PLACEHOLDER}
             onAdd={() => setIsAddOpen(true)}
             actions={<PaymentsImportEntryButton label='決済から取り込む' countStyle='paren' />}
             sortControl={
@@ -99,7 +104,7 @@ export function SubscriptionContractsTab() {
                 options={SORT_OPTIONS}
                 sortKey={sortKey as string | null}
                 sortDir={sortDir}
-                onToggle={toggleSort}
+                onChange={setSort}
               />
             }
             filterControl={

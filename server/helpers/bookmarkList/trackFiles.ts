@@ -7,7 +7,13 @@ interface PlayableContent {
 }
 
 /**
- * 音声・動画の項目が指す (contentId, fileIndex) のファイル情報を 1 クエリで引く。
+ * 1 クエリで引く作品の数。作品ごとの条件を OR で並べるので、作品の数だけ式が深くなり、
+ * 1,000 作品で SQLite の上限に当たる
+ */
+const WORKS_PER_QUERY = 200;
+
+/**
+ * 音声・動画の項目が指す (contentId, fileIndex) のファイル情報をまとめて引く。
  * 実体を借りている作品（fileSourceContentId）は貸し手の ContentFile を見る。
  */
 export async function fetchTrackFiles(
@@ -31,24 +37,32 @@ export async function fetchTrackFiles(
   }
   if (wanted.size === 0) return [];
 
-  const rows = await db.contentFile.findMany({
-    where: {
-      OR: [...bySource].map(([contentId, indexes]) => ({
-        contentId,
-        fileIndex: { in: [...indexes] }
-      }))
-    },
-    select: {
-      contentId: true,
-      fileIndex: true,
-      fileName: true,
-      length: true,
-      trackTitle: true,
-      trackArtist: true,
-      originalName: true
-    }
-  });
-  const found = new Map(rows.map((r) => [`${r.contentId}:${r.fileIndex}`, r]));
+  const sources = [...bySource];
+  const parts = Array.from({ length: Math.ceil(sources.length / WORKS_PER_QUERY) }, (_, i) =>
+    sources.slice(i * WORKS_PER_QUERY, (i + 1) * WORKS_PER_QUERY)
+  );
+  const rowsByPart = await Promise.all(
+    parts.map((part) =>
+      db.contentFile.findMany({
+        where: {
+          OR: part.map(([contentId, indexes]) => ({
+            contentId,
+            fileIndex: { in: [...indexes] }
+          }))
+        },
+        select: {
+          contentId: true,
+          fileIndex: true,
+          fileName: true,
+          length: true,
+          trackTitle: true,
+          trackArtist: true,
+          originalName: true
+        }
+      })
+    )
+  );
+  const found = new Map(rowsByPart.flat().map((r) => [`${r.contentId}:${r.fileIndex}`, r]));
 
   const out: BookmarkListFileDto[] = [];
   for (const { contentId, fileIndex } of wanted.values()) {

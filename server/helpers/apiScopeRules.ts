@@ -243,6 +243,8 @@ const RULES: readonly ScopeRule[] = [
   // **金額を持つ種目（SubscriptionPlan / SubscriptionContract）をレジストリへ足すときは、
   // このワイルドカードより前に専用ルールを置くこと** — 置かないと master:read のキーへ金額が漏れる
   { methods: GET, re: /^\/master-csv\/[A-Za-z0-9-]+$/, scope: 'master:read' },
+  // 選んだ行だけの書き出し。ID を本文で渡すための POST で、何も書かない
+  { methods: ['POST'], re: /^\/master-csv\/[A-Za-z0-9-]+\/export$/, scope: 'master:read' },
   {
     methods: WRITE,
     re: /^\/master-csv\/[A-Za-z0-9-]+\/(preview|import)$/,
@@ -327,10 +329,11 @@ const RULES: readonly ScopeRule[] = [
   // 控え（バックアップ）の一覧・ダウンロード・復元も同じ。DB を丸ごと持ち出す/差し替える口を
   // API キーの枠に開けない
   // SSE の合図（/events）も管理者のブラウザだけ。キー経由では長い接続を張らせない
+  // フォルダからの取り込み（/folder-import）はサーバーの中のファイルを読むので、キーに開けない
   // アップロードタスク（/upload-tasks）はブラウザのアップロード履歴。キー経由で読み書きさせない
   {
     methods: '*',
-    re: /^\/(users|export|storage|background-tasks|upload-tasks|backups|events)(\/|$)/,
+    re: /^\/(users|export|storage|background-tasks|upload-tasks|backups|events|folder-import)(\/|$)/,
     scope: 'admin'
   },
 

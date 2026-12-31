@@ -86,7 +86,6 @@ function PickerBody({ items, error, onSelect }: Omit<Props, 'open' | 'onOpenChan
       <SearchInput
         value={query}
         onChange={setQuery}
-        onClear={() => setQuery('')}
         placeholder='題名で絞り込む...'
         className='max-w-none'
       />

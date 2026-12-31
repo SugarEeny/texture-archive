@@ -130,6 +130,7 @@ export function PlatformFormDialog({
         onOpenChange(next);
       }}
       title={title}
+      recordId={initialValues?.id}
       fields={FIELDS}
       initialValues={initialValues}
       mapToSubmit={({ values: s, icons: ic }) => ({

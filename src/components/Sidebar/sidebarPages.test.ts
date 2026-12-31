@@ -16,12 +16,16 @@ describe('SECTION_PAGES の定義', () => {
     expect(SECTION_PAGES.inbox?.map((p) => p.label)).toEqual([
       '作品',
       'クリエイター',
-      'パブリッシャー'
+      'パブリッシャー',
+      'タグ',
+      'フォルダインポート'
     ]);
     expect(SECTION_PAGES.inbox?.map((p) => p.to)).toEqual([
       '/inbox',
       '/inbox/creators',
-      '/inbox/publishers'
+      '/inbox/publishers',
+      '/inbox/tags',
+      '/inbox/folders'
     ]);
     expect(SECTION_PAGES.catalog?.map((p) => p.label)).toEqual([
       'クリエイター',

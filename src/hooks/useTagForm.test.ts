@@ -34,11 +34,14 @@ const TAG_BASE = { primaryParentTitle: null, parentIds: [], aliases: [] as strin
 
 vi.mock('../services/api', () => ({
   api: {
+    getAllTags: vi.fn().mockResolvedValue([]),
+    getTagCategories: vi.fn().mockResolvedValue([]),
     createTag: vi.fn().mockResolvedValue({ id: 99, name: '新規タグ', categoryId: null })
   }
 }));
 
 import { useTagForm } from './useTagForm';
+import { resetFilterTagDataForTest, useFilterTagData } from './useFilterTagData';
 import { api } from '../services/api';
 
 beforeEach(() => {
@@ -100,7 +103,8 @@ describe('useTagForm', () => {
     expect(api.createTag).toHaveBeenCalledWith({
       name: '新規タグ',
       categoryId: null,
-      parentIds: []
+      parentIds: [],
+      primaryParentId: null
     });
     expect(mockAddTagLocal).toHaveBeenCalledWith(
       expect.objectContaining({ id: 99, name: '新規タグ' })
@@ -229,6 +233,36 @@ describe('useTagForm - Enter の一致判定', () => {
     pressEnter(result, 'COSPLAY');
 
     expect(result.current.newTagDialog?.name).toBe('COSPLAY');
+  });
+});
+
+describe('useTagForm - 新規タグの作成', () => {
+  it('最初に選んだ親が主の親になり、選んだタグと候補の名前の横に出る', async () => {
+    const { result } = renderHook(() => useTagForm(vi.fn()));
+    await act(async () => {
+      await result.current.handleNewTagConfirm('新規タグ', null, [3, 1]);
+    });
+    expect(api.createTag).toHaveBeenCalledWith(
+      expect.objectContaining({ parentIds: [3, 1], primaryParentId: 3 })
+    );
+    expect(result.current.tags).toEqual([{ id: 99, name: '新規タグ', primaryParentTitle: '制服' }]);
+    expect(mockAddTagLocal).toHaveBeenCalledWith(
+      expect.objectContaining({ primaryParentTitle: '制服', parentIds: [3, 1] })
+    );
+  });
+
+  it('作品一覧の絞り込みが持つタグの一覧も、次に開いたときに取り直す', async () => {
+    resetFilterTagDataForTest();
+    const first = renderHook(() => useFilterTagData());
+    await act(async () => {});
+    first.unmount();
+    const { result } = renderHook(() => useTagForm(vi.fn()));
+    await act(async () => {
+      await result.current.handleNewTagConfirm('新規タグ', null, []);
+    });
+    renderHook(() => useFilterTagData());
+    await act(async () => {});
+    expect(api.getAllTags).toHaveBeenCalledTimes(2);
   });
 });
 

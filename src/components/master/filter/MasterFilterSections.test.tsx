@@ -98,7 +98,24 @@ describe('MasterFilterSections', () => {
     const user = userEvent.setup();
     const { toggleMulti } = renderSections();
     await user.click(screen.getByRole('button', { name: 'イラスト' }));
-    expect(toggleMulti).toHaveBeenCalledWith('roles', 'illustrator');
+    expect(toggleMulti).toHaveBeenCalledWith('roles', 'illustrator', 'include');
+  });
+
+  it('候補から消えた除外中の id も、外せるようピルに残す', () => {
+    renderSections({ roles: { kind: 'multi', ids: [], excludeIds: ['ghost'] } });
+    expect(screen.getByRole('button', { name: /ghost.*除外/ })).toBeInTheDocument();
+  });
+
+  it('allowMatchAll の multi だけ OR / AND を出し、切り替えても選んだ候補は保つ', async () => {
+    const user = userEvent.setup();
+    const setValue = vi.fn();
+    const value = { kind: 'multi', ids: ['writer'], excludeIds: ['illustrator'] } as const;
+    const props = { values: { roles: value }, setValue, toggleMulti: vi.fn() };
+    const { rerender } = render(<MasterFilterSections defs={[rolesDef]} {...props} />);
+    expect(screen.queryByRole('radio', { name: 'AND' })).not.toBeInTheDocument();
+    rerender(<MasterFilterSections defs={[{ ...rolesDef, allowMatchAll: true }]} {...props} />);
+    await user.click(screen.getByRole('radio', { name: 'AND' }));
+    expect(setValue).toHaveBeenCalledWith('roles', { ...value, match: 'and' });
   });
 
   it('presence のセグメントで "あり" を選ぶと setValue(key, {kind:"presence",value:"yes"}) が呼ばれる', async () => {

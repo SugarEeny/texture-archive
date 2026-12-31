@@ -241,6 +241,19 @@ describe('buildApplyPlan - 購入の持ち主（サークル / 作者）', () =>
     }
   });
 
+  // 「空欄の補完のみ」の画面の説明は「既にある値は触らない」
+  it('既定モードでは、入っているサークルを置き換えない', async () => {
+    const { cleanup } = await seedOwned('publisher');
+    const collected = await seedCollected('RJ01', { publisher: '採録のサークル' });
+    try {
+      const [row] = await buildApplyPlan(db, { ids: [collected.id], options: DEFAULT_OPTIONS });
+      expect(row?.plan.changes.map((c) => c.key)).not.toContain('publisher');
+      expect(row?.write.update?.purchase).toBeUndefined();
+    } finally {
+      await cleanup();
+    }
+  });
+
   it('作者側の作品は publisher があってもサークル側へ切り替えない', async () => {
     const { cleanup } = await seedOwned('author');
     const collected = await seedCollected('RJ01', {
@@ -461,7 +474,7 @@ describe('buildApplyPlan - 上書きモード', () => {
   });
 });
 
-// 鍵の組を OR で並べると 1 行 2 変数を積み、SQLite の変数上限（既定 999）に当たって
+// 鍵の組を OR で並べると行の数だけ条件の式が深くなり、SQLite の式の深さの上限に当たって
 // 実行時に落ちる。ページの上限（500 件）で実際に通ることを実 DB で固定する
 describe('buildApplyPlan - 上書きモードの作品形式の互換性', () => {
   async function planWithFormat(target: string, contentData: Record<string, unknown>) {

@@ -41,7 +41,6 @@ export function RelationLibraryPicker({ selected, exclusions, onSelect, matchUrl
       <SearchInput
         value={query}
         onChange={setQuery}
-        onClear={() => setQuery('')}
         placeholder='作品名で検索...'
         className='max-w-none'
       />

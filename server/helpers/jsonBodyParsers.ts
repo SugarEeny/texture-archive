@@ -47,6 +47,12 @@ export const ARTICLE_JSON_LIMIT_BYTES = Math.max(
   ARTICLE_BODY_MAX * JSON_ESCAPE_BYTES_PER_CHAR + 64 * 1024
 );
 
+/**
+ * マスタ CSV の、選んだ行だけの書き出し（`POST /api/master-csv/:kind/export`）。画面で絞り込んだ
+ * 行の ID を全部運ぶので、2 万件あたりで既定の 100kb を超える。1 MiB なら 10 万件まで届く
+ */
+export const MASTER_CSV_EXPORT_JSON_LIMIT_BYTES = 1024 * 1024;
+
 export function mountJsonParsers(app: Express): void {
   // /api/inbox より前に置く（先に body を消費した側が勝つ。後ろだと 3 MiB 側が先に 413 にする）
   app.use('/api/inbox/plans', express.json({ limit: INBOX_PLANS_JSON_LIMIT_BYTES }));
@@ -59,6 +65,7 @@ export function mountJsonParsers(app: Express): void {
     express.json({ limit: INBOX_PUBLISHER_PROFILES_JSON_LIMIT_BYTES })
   );
   app.use('/api/inbox', express.json({ limit: INBOX_JSON_LIMIT_BYTES }));
+  app.use('/api/master-csv', express.json({ limit: MASTER_CSV_EXPORT_JSON_LIMIT_BYTES }));
   const articleJson = express.json({ limit: ARTICLE_JSON_LIMIT_BYTES });
   // 記事ファイル（.md）の本文保存と子の記事の作成。:id/variants はこの 2 つの入口だけに効かせる
   app.put('/api/contents/:id/article', articleJson);

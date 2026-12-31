@@ -1,6 +1,6 @@
 {
   "name": "texture-archive",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "TextureArchive - Digital Content Management System",
   "main": "dist/server/server/index.js",
   "scripts": {

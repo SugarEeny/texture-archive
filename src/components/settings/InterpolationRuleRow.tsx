@@ -3,7 +3,7 @@ import { ChevronUp, ChevronDown, Trash2 } from 'lucide-react';
 import { Badge } from '../ui/badge';
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
 import { INTERPOLATION_OPTIONS } from '../viewer/viewerSettingsOptions';
-import { formatTagName } from '../../utils/tagUtils';
+import { useTagLabel } from '../../hooks/useTagLabel';
 import type { ImageInterpolation, ImageInterpolationRule } from '../../types/viewer';
 import type { TagSuggestion } from '../../services/api';
 
@@ -45,10 +45,11 @@ export function InterpolationRuleRow({
   onMoveDown
 }: Props) {
   const groupId = useId();
+  const tagLabel = useTagLabel();
   // 取得前は「引けない」だけで「消えた」とは限らないので、判定は isLoaded を待つ
   // （allTags.length では 0 件の DB を削除済みと誤判定する）
   const isMissing = tagsLoaded && tag === undefined;
-  const label = tag ? formatTagName(tag.name, tag.primaryParentTitle) : rule.tagTitle;
+  const label = tag ? tagLabel(tag) : rule.tagTitle;
 
   const handleInterpolationChange = (v: string) =>
     onChange({ ...rule, interpolation: v as ImageInterpolation });

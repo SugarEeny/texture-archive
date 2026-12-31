@@ -1,4 +1,10 @@
-import type { CsvCells, MasterCsvColumn, MasterCsvDiffRow, MasterCsvSummary } from './dto';
+import type {
+  CsvCells,
+  MasterCsvColumn,
+  MasterCsvDiffField,
+  MasterCsvDiffRow,
+  MasterCsvSummary
+} from './dto';
 
 /**
  * 種目に依存しない差分と件数の組み立て。
@@ -28,10 +34,19 @@ export interface PlanBuildResult {
   changedColumnCounts: Record<string, number>;
 }
 
+function withRefs(field: MasterCsvDiffField, refs: MasterCsvDiffField['refs']): MasterCsvDiffField {
+  return refs ? { ...field, refs } : field;
+}
+
 export function buildPlan(
   entries: readonly PlanEntry[],
   columns: readonly MasterCsvColumn[],
-  options: { untouched: number; maxDiffRows: number }
+  options: {
+    untouched: number;
+    maxDiffRows: number;
+    /** 他のレコードを ID で指す列なら、その名前を返す。画面に出す差分にだけ使う */
+    refsOf?: (field: MasterCsvDiffField) => MasterCsvDiffField['refs'];
+  }
 ): PlanBuildResult {
   const writable = columns.filter((c) => c.role === 'writable').map((c) => c.key);
   const changedColumnCounts: Record<string, number> = {};
@@ -68,7 +83,12 @@ export function buildPlan(
       diffTruncated++;
       continue;
     }
-    diffs.push({ line: entry.line, id: entry.id, label: entry.label, fields });
+    diffs.push({
+      line: entry.line,
+      id: entry.id,
+      label: entry.label,
+      fields: fields.map((field) => withRefs(field, options.refsOf?.(field)))
+    });
   }
 
   return {

@@ -218,6 +218,8 @@ describe('requiredScopeFor — マスタ', () => {
   it('マスタ CSV の書き出しは master:read、下見と取り込みは master:write', () => {
     expect(requiredScopeFor('GET', '/master-csv/tags')).toBe('master:read');
     expect(requiredScopeFor('GET', '/master-csv/tag-categories')).toBe('master:read');
+    // 選んだ行だけの書き出し。ID を本文で渡すための POST で、何も書かない
+    expect(requiredScopeFor('POST', '/master-csv/tags/export')).toBe('master:read');
     expect(requiredScopeFor('POST', '/master-csv/tags/preview')).toBe('master:write');
     expect(requiredScopeFor('POST', '/master-csv/tags/import')).toBe('master:write');
   });
@@ -374,6 +376,8 @@ describe('requiredScopeFor — 設定と管理', () => {
     expect(requiredScopeFor('PUT', '/settings/bookmark-list-playback')).toBe('settings:write');
     expect(requiredScopeFor('GET', '/settings/shared-visibility')).toBe('settings:read');
     expect(requiredScopeFor('PUT', '/settings/shared-visibility')).toBe('settings:write');
+    expect(requiredScopeFor('GET', '/settings/tag-order')).toBe('settings:read');
+    expect(requiredScopeFor('PUT', '/settings/tag-order')).toBe('settings:write');
     expect(requiredScopeFor('PUT', '/settings/video')).toBe('settings:write');
     expect(requiredScopeFor('GET', '/settings/completion-lists')).toBe('settings:read');
     expect(requiredScopeFor('PUT', '/settings/contents-view')).toBe('settings:write');
@@ -577,6 +581,13 @@ describe('requiredScopeFor — 採録の受け皿', () => {
     expect(requiredScopeFor('PATCH', '/inbox/payments/1')).toBeNull();
     expect(requiredScopeFor('POST', '/inbox/payments/extra')).toBeNull();
     expect(requiredScopeFor('GET', '/inbox/paymentsx')).toBeNull();
+  });
+
+  it('同じ人かもしれない組は、読むのが inbox:read、「別の人」と決めるのは master:write', () => {
+    expect(requiredScopeFor('GET', '/inbox/creators/same')).toBe('inbox:read');
+    expect(requiredScopeFor('POST', '/inbox/creators/same')).toBeNull();
+    expect(requiredScopeFor('POST', '/inbox/creators/separate')).toBe('master:write');
+    expect(requiredScopeFor('GET', '/inbox/creators/separate')).toBeNull();
   });
 
   it('クリエイター単位の確定は master:write（POST /inbox/creators/confirm ちょうど 1 本）', () => {

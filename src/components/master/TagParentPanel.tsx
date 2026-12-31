@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-import { formatTagName } from '@/utils/tagUtils';
+import { useTagLabel } from '@/hooks/useTagLabel';
 
 export interface ParentTagEntry {
   id: number;
@@ -16,6 +16,7 @@ interface Props {
 }
 
 export function TagParentPanel({ tags, primaryId, onRemove, onSetPrimary, className }: Props) {
+  const tagLabel = useTagLabel();
   return (
     <div className={cn('flex flex-col h-64 bg-muted rounded-xl border border-border', className)}>
       <div className='flex-1 overflow-y-auto px-2 pt-2 pb-2'>
@@ -39,7 +40,7 @@ export function TagParentPanel({ tags, primaryId, onRemove, onSetPrimary, classN
                   )}
                   onClick={() => onSetPrimary(isPrimary ? null : tag.id)}
                 >
-                  {formatTagName(tag.name, tag.primaryParentTitle)}
+                  {tagLabel(tag)}
                   <button
                     type='button'
                     aria-label={`${tag.name} を削除`}

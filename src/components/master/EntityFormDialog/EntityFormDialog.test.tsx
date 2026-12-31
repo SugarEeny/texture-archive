@@ -37,6 +37,21 @@ describe('EntityFormDialog', () => {
     expect(screen.queryByText('タイトルを追加')).not.toBeInTheDocument();
   });
 
+  it('recordId を渡すと ID を出し、開いたときのフォーカスは最初の欄のまま', async () => {
+    await act(async () => {
+      render(<EntityFormDialog {...defaultProps} title='タイトルを編集' recordId={42} />);
+    });
+    expect(screen.getByRole('button', { name: 'ID 42 をコピー' })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('タイトルを入力')).toHaveFocus();
+  });
+
+  it('recordId が無ければ ID を出さない', async () => {
+    await act(async () => {
+      render(<EntityFormDialog {...defaultProps} />);
+    });
+    expect(screen.queryByRole('button', { name: /^ID / })).not.toBeInTheDocument();
+  });
+
   it('required フィールドが空のとき保存ボタンが disabled', async () => {
     await act(async () => {
       render(<EntityFormDialog {...defaultProps} />);
@@ -655,7 +670,8 @@ describe('EntityFormDialog (送信エラー)', () => {
 
   // ボタンと同じ行に置くと、長い文が細い列へ潰れて何行にも折れる。
   // エラーは行いっぱいに出したいので別のスロットに分けてある（実機で 131px / 4行になっていた）
-  it('エラーはボタンと同じ行ではなくフィールドの下に置かれる', async () => {
+  // 本文側に置くと、上へスクロールしているときに失敗へ気付けない
+  it('エラーはボタンと同じ行ではなく、下に残る段のボタンの上に置かれる', async () => {
     await act(async () => {
       render(<EntityFormDialog {...defaultProps} error='失敗しました' />);
     });
@@ -663,6 +679,7 @@ describe('EntityFormDialog (送信エラー)', () => {
     const save = screen.getByRole('button', { name: '保存する' });
     expect(alert.parentElement).not.toBe(save.parentElement?.parentElement);
     expect(alert.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId('modal-scroll-body')).not.toContainElement(alert);
   });
 });
 
@@ -689,16 +706,14 @@ describe('EntityFormDialog (bodyExtra スロット)', () => {
     expect(panel.parentElement).not.toBe(save.parentElement?.parentElement);
   });
 
-  it('bodyExtra を渡さなければ本文はフィールドとフッターだけのまま', async () => {
+  it('bodyExtra を渡さなければ本文はフィールドだけのまま', async () => {
     await act(async () => {
       render(<EntityFormDialog {...defaultProps} />);
     });
     const field = screen.getByPlaceholderText('タイトルを入力');
-    const save = screen.getByRole('button', { name: '保存する' });
     const body = field.closest('div.flex.flex-col.gap-4');
-    // 本文直下はフィールドのラッパとフッター行の2つだけ = 空スロットの要素が挟まらない
-    expect(body?.children.length).toBe(2);
-    expect(body?.children[1]).toContainElement(save);
+    // 本文直下はフィールドのラッパだけ = 空スロットの要素が挟まらない
+    expect(body?.children.length).toBe(1);
   });
 });
 
@@ -795,15 +810,13 @@ describe('EntityFormDialog (slotsAfter スロット)', () => {
     expect(note.compareDocumentPosition(links) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('slotsAfter を渡さなければ本文はフィールドとフッターだけのまま', async () => {
+  it('slotsAfter を渡さなければ本文はフィールドだけのまま', async () => {
     await act(async () => {
       render(<EntityFormDialog {...defaultProps} fields={twoFields} slotsAfter={{}} />);
     });
-    const save = screen.getByRole('button', { name: '保存する' });
     const body = screen.getByPlaceholderText('名前を入力').closest('div.flex.flex-col.gap-4');
-    // フィールド 2 つ + フッター行 = 空スロットの要素が挟まらない
-    expect(body?.children.length).toBe(3);
-    expect(body?.children[2]).toContainElement(save);
+    // フィールド 2 つだけ = 空スロットの要素が挟まらない
+    expect(body?.children.length).toBe(2);
   });
 });
 
@@ -901,13 +914,15 @@ describe('EntityFormDialog (actions)', () => {
     expect(alerts.map((a) => a.textContent)).toEqual(['保存に失敗しました', '操作に失敗しました']);
   });
 
-  it('本文直下はフィールドとフッターの 2 要素のまま（actions があっても増えない）', async () => {
+  it('保存・削除・失敗の理由は、スクロールする本文の外に置く', async () => {
     await renderDialog({
       actions: { delete: { onDelete: vi.fn(), disabledReason: REASON }, error: '失敗' }
     });
-    const body = screen.getByPlaceholderText('タイトルを入力').closest('div.flex.flex-col.gap-4');
-    expect(body?.children.length).toBe(2);
-    expect(body?.children[1]).toContainElement(screen.getByRole('button', { name: '保存する' }));
+    const body = screen.getByTestId('modal-scroll-body');
+    expect(body).toContainElement(screen.getByPlaceholderText('タイトルを入力'));
+    for (const name of ['保存する', 'キャンセル', '削除'])
+      expect(body).not.toContainElement(screen.getByRole('button', { name }));
+    expect(body).not.toContainElement(screen.getByRole('alert'));
   });
 });
 
@@ -1040,16 +1055,22 @@ describe('EntityFormDialog (size / slotsBeside)', () => {
     await act(async () => {
       render(<EntityFormDialog {...defaultProps} fields={twoFields} />);
     });
-    expect(card()).toHaveClass('max-w-sm', 'w-full', 'p-6');
-    expect(card()).not.toHaveClass('overflow-y-auto');
+    expect(card()).toHaveClass('max-w-sm', 'w-full');
   });
 
-  it("size='wide' は max-w-2xl で、はみ出す中身はカード自身がスクロールする", async () => {
+  it("size='wide' は max-w-2xl", async () => {
     await act(async () => {
       render(<EntityFormDialog {...defaultProps} fields={twoFields} size='wide' />);
     });
-    expect(card()).toHaveClass('max-w-2xl', 'max-h-full', 'overflow-y-auto');
+    expect(card()).toHaveClass('max-w-2xl');
     expect(card()).not.toHaveClass('max-w-sm');
+  });
+
+  // カード自身がスクロールすると、ボタンも一緒に流れる。上限が無いと、低い画面でボタンが画面の外に出る
+  it.each(['default', 'wide'] as const)('%s のカードは画面の高さまでで、自身は流れない', (size) => {
+    render(<EntityFormDialog {...defaultProps} fields={twoFields} size={size} />);
+    expect(card()).toHaveClass('flex', 'max-h-full', 'flex-col');
+    expect(card()).not.toHaveClass('overflow-y-auto');
   });
 
   it('欄の列は @container を持つ', async () => {

@@ -15,6 +15,8 @@ services:
       - '${TA_PORT:-7842}:7842'
     volumes:
       - ${TA_DATA_DIR:-./data}:/app/data
+      # 手持ちのファイルをまとめて取り込むときだけ、その場所を読み取り専用でつなぐ（tusd には要らない）
+      # - /srv/old-files:/import:ro
     # ブラウザ拡張など、画面とは別の Origin から書き込むときだけ足す（カンマ区切り）
     # environment:
     #   - ALLOWED_ORIGIN=chrome-extension://<ID>

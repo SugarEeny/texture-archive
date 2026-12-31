@@ -3,7 +3,11 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import type { UseMasterFilterResult } from '@/hooks/useMasterFilter';
 import { mergeSelectedOptions } from '@/utils/masterFilter/masterFilterLabels';
-import type { MasterFilterDef, MasterFilterValues } from '@/utils/masterFilter/types';
+import type {
+  MasterFilterDef,
+  MasterFilterValues,
+  MultiFilterValue
+} from '@/utils/masterFilter/types';
 import { FilterMultiPills } from './FilterMultiPills';
 import { FilterRangeInputs } from './FilterRangeInputs';
 import { FilterSegment, type FilterSegmentOption } from './FilterSegment';
@@ -58,15 +62,25 @@ function FilterSectionItem<T>({
   const value = values[def.key];
   switch (def.kind) {
     case 'multi': {
-      const selectedIds = value?.kind === 'multi' ? value.ids : [];
+      const current: MultiFilterValue =
+        value?.kind === 'multi' ? value : { kind: 'multi', ids: [] };
+      const { ids, excludeIds, match } = current;
       return (
         <SectionWrap>
           <FilterMultiPills
             label={def.label}
-            options={mergeSelectedOptions(def, selectedIds)}
-            selectedIds={selectedIds}
-            onToggle={(id) => toggleMulti(def.key, id)}
+            options={mergeSelectedOptions(def, [...ids, ...(excludeIds ?? [])])}
+            selectedIds={ids}
+            excludedIds={excludeIds}
+            onToggle={(id, mode) => toggleMulti(def.key, id, mode)}
+            matchAll={match === 'and'}
+            onMatchAllChange={
+              def.allowMatchAll
+                ? (all) => setValue(def.key, { ...current, match: all ? 'and' : undefined })
+                : undefined
+            }
             searchable={def.searchable}
+            groups={def.groups}
           />
         </SectionWrap>
       );

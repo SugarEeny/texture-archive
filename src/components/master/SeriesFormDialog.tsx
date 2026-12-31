@@ -17,7 +17,7 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  initialValues?: { title: string; aliases?: string[] };
+  initialValues?: { id?: number; title: string; aliases?: string[] };
   onSubmit: (data: SubmitData) => Promise<void>;
   /** 統合・削除など保存以外の操作。EntityFormDialog へそのまま渡す（保存の失敗 `error` とは別スロット） */
   actions?: MasterDialogActions;
@@ -58,6 +58,7 @@ export function SeriesFormDialog({
         onOpenChange(next);
       }}
       title={title}
+      recordId={initialValues?.id}
       fields={FIELDS}
       initialValues={initialValues}
       mapToSubmit={({ values: s }) => ({

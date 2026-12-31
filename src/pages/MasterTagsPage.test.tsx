@@ -13,6 +13,16 @@ import {
 import type { TagCategoryWithCount, TagDetail, TagRemapPreview } from '../services/api';
 
 vi.mock('../services/api');
+// VirtuosoGrid は jsdom で動かない。全部の行を並べる
+vi.mock('react-virtuoso', () => ({
+  VirtuosoGrid: ({
+    totalCount,
+    itemContent
+  }: {
+    totalCount: number;
+    itemContent: (index: number) => React.ReactNode;
+  }) => Array.from({ length: totalCount }, (_, i) => <div key={i}>{itemContent(i)}</div>)
+}));
 // 「タグのページを開く」が useNavigate を使う。Router で包まず navigate だけ差し替える
 const mockNavigate = vi.fn();
 vi.mock('react-router-dom', async (importOriginal) => ({
@@ -23,8 +33,8 @@ vi.mock('react-router-dom', async (importOriginal) => ({
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ isAdmin: true }) }));
 
 const mockCategories: TagCategoryWithCount[] = [
-  { id: 1, name: 'キャラクター', tagCount: 2 },
-  { id: 2, name: 'ジャンル', tagCount: 0 }
+  { id: 1, name: 'キャラクター', autoSplit: false, tagCount: 2 },
+  { id: 2, name: 'ジャンル', autoSplit: false, tagCount: 0 }
 ];
 
 const mockTags: TagDetail[] = [
@@ -148,54 +158,79 @@ describe('MasterTagsPage', () => {
     expect(screen.getByRole('button', { name: '絞り込み' })).toBeInTheDocument();
   });
 
-  it('絞り込みボタンをクリックするとモーダルが開く', async () => {
-    await renderPage();
-    await userEvent.click(screen.getByRole('button', { name: '絞り込み' }));
-    expect(screen.getByRole('button', { name: 'すべて' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '未分類' })).toBeInTheDocument();
-  });
-
-  describe('成人向けの絞り込み', () => {
+  describe('絞り込み', () => {
     beforeEach(() => {
       vi.mocked(api.getAllTagsWithDetails).mockResolvedValue([
         { ...mockTags[0], adult: true },
-        mockTags[1]
+        mockTags[1],
+        {
+          ...mockTags[1],
+          id: 12,
+          name: '変身',
+          primaryParentId: 10,
+          primaryParentTitle: '魔法少女',
+          parentIds: [10]
+        }
       ]);
     });
 
-    async function pickAdult(name: 'あり' | 'なし') {
-      await userEvent.click(screen.getByRole('button', { name: '絞り込み' }));
-      await userEvent.click(screen.getByRole('radio', { name }));
+    async function openFilter() {
+      await userEvent.click(screen.getByRole('button', { name: /^絞り込み/ }));
+      return screen.getByRole('dialog', { name: '絞り込み' });
     }
 
-    it('「あり」で成人向けのタグだけ、「なし」でそれ以外だけが残り、ラベルが出る', async () => {
+    it('親タグで絞ると直接の子だけが残り、件数と条件のチップが出る。解除で元に戻る', async () => {
       await renderPage();
-      await pickAdult('あり');
-      expect(screen.getByText('R18 のみ')).toBeInTheDocument();
-      // モーダルが開いている間は一覧が aria-hidden なのでテキストで見る
-      expect(screen.getByText('魔法少女')).toBeInTheDocument();
+      expect(screen.getByText('3件')).toBeInTheDocument();
+      const drawer = await openFilter();
+      await userEvent.click(within(drawer).getByRole('button', { name: '魔法少女' }));
+      expect(getRowButton('変身')).toBeInTheDocument();
       expect(screen.queryByText('バトル')).not.toBeInTheDocument();
+      expect(screen.getAllByText('1 / 3件')[0]).toBeInTheDocument();
 
-      await userEvent.click(screen.getByRole('radio', { name: 'なし' }));
-      expect(screen.getByText('R18 を除く')).toBeInTheDocument();
-      expect(screen.queryByText('魔法少女')).not.toBeInTheDocument();
-      expect(screen.getByText('バトル')).toBeInTheDocument();
+      await userEvent.keyboard('{Escape}');
+      await userEvent.click(screen.getByRole('button', { name: /親タグ: 魔法少女/ }));
+      expect(getRowButton('バトル')).toBeInTheDocument();
     });
 
-    it('フィルター解除で成人向けの絞り込みが外れる', async () => {
+    it('絞り込んだ行だけを CSV に書き出せる（検索欄の条件も効く）', async () => {
+      vi.mocked(api.downloadMasterCsv).mockResolvedValue({ blob: new Blob(['x']), filename: 'a' });
+      vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:x', revokeObjectURL: vi.fn() });
       await renderPage();
-      await pickAdult('あり');
-      await userEvent.keyboard('{Escape}');
-      await userEvent.click(screen.getByRole('button', { name: 'フィルター解除' }));
-      expect(screen.getByText('バトル')).toBeInTheDocument();
-      expect(screen.queryByText('R18 のみ')).not.toBeInTheDocument();
+      await userEvent.type(screen.getByPlaceholderText('キーワード・ID で絞り込み'), '変身');
+      await userEvent.click(screen.getByRole('button', { name: 'CSV' }));
+      await userEvent.click(screen.getByRole('button', { name: '絞り込み中の 1件を書き出す' }));
+      expect(api.downloadMasterCsv).toHaveBeenCalledWith('tags', 'excel', [12]);
+      vi.unstubAllGlobals();
+    });
+
+    it('カテゴリーと成人向けでも絞れる', async () => {
+      await renderPage();
+      const drawer = await openFilter();
+      await userEvent.click(within(drawer).getByRole('button', { name: 'ジャンル' }));
+      // パネルの候補にも同じ名前が出るので、一覧の行だけを数える
+      const rows = screen.queryAllByText('魔法少女').filter((el) => el.closest('[role=listitem]'));
+      expect(rows).toEqual([]);
+      expect(getRowButton('バトル')).toBeInTheDocument();
+
+      const adult = within(drawer).getByRole('radiogroup', { name: '成人向け' });
+      await userEvent.click(within(adult).getByRole('radio', { name: 'あり' }));
+      expect(screen.getByText('条件に一致するデータがありません')).toBeInTheDocument();
     });
   });
 
-  it('行をクリックすると編集モーダルが開く', async () => {
+  it('行をクリックすると編集モーダルが開き、その行の ID が出る', async () => {
     await renderPage();
     await userEvent.click(getRowButton('魔法少女'));
     expect(screen.getByText('タグを編集')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ID 10 をコピー' })).toBeInTheDocument();
+  });
+
+  it('検索欄に ID を入れると、その ID の行だけが残る', async () => {
+    await renderPage();
+    await userEvent.type(screen.getByPlaceholderText('キーワード・ID で絞り込み'), '11');
+    expect(getRowButton('バトル')).toBeInTheDocument();
+    expect(screen.queryByText('魔法少女')).not.toBeInTheDocument();
   });
 
   it('一覧の行に「編集」「削除」「統合・分割」ボタンは出ない（行が 1 つのボタン）', async () => {
@@ -708,18 +743,21 @@ describe('MasterTagsPage の件数', () => {
     expect(within(getItemByName('魔法少女')).queryByText(/5件/)).not.toBeInTheDocument();
   });
 
-  it('「使用件数順」は contentCount で並べる', async () => {
+  // contentCount は 魔法少女 1・バトル 3。usageCount（5・2）で並べると逆になる
+  it.each([
+    ['件数が多い順', 'バトル', '魔法少女'],
+    ['件数が少ない順', '魔法少女', 'バトル']
+  ])('「%s」は contentCount で並べる', async (label, first, second) => {
     vi.mocked(api.getAllTagsWithDetails).mockResolvedValue(counted);
     const user = setupUser();
     await renderPage();
     await user.click(screen.getByRole('combobox'));
-    await user.click(await screen.findByRole('option', { name: '使用件数順' }));
+    await user.click(await screen.findByRole('option', { name: label }));
     const names = screen
       .getAllByRole('listitem')
       .map((li) => within(li).getByRole('button').textContent ?? '');
-    // 昇順: contentCount 1（魔法少女）→ 3（バトル）。usageCount で並べると逆になる
-    expect(names.findIndex((n) => n.includes('魔法少女'))).toBeLessThan(
-      names.findIndex((n) => n.includes('バトル'))
+    expect(names.findIndex((n) => n.includes(first))).toBeLessThan(
+      names.findIndex((n) => n.includes(second))
     );
   });
 });

@@ -6,6 +6,7 @@ import { PanelSliderLayout } from './PanelSliderLayout';
 import { cn } from '@/lib/utils';
 import { TagCandidatePanel } from './TagCandidatePanel';
 import { TagSelectedPanel } from './TagSelectedPanel';
+import { useOrderedTags } from '../../hooks/useOrderedTags';
 import type { TagSuggestion, TagCategory } from '../../services/api';
 import type { FileSlot } from '../../utils/fileUtils';
 
@@ -41,9 +42,10 @@ export function VariantTagSection({
     [tags]
   );
 
+  const orderedTags = useOrderedTags(allTags);
   const suggestions = useMemo(() => {
     const q = filterText.trim();
-    return allTags
+    return orderedTags
       .filter((t) => !selectedTagIds.has(t.id))
       .filter((t) =>
         selectedCategoryId === undefined
@@ -52,9 +54,8 @@ export function VariantTagSection({
             ? t.categoryId === null
             : t.categoryId === selectedCategoryId
       )
-      .filter((t) => !q || includesMatch(t.name, q))
-      .sort((a, b) => b.usageCount - a.usageCount);
-  }, [allTags, selectedCategoryId, selectedTagIds, filterText]);
+      .filter((t) => !q || includesMatch(t.name, q));
+  }, [orderedTags, selectedCategoryId, selectedTagIds, filterText]);
 
   const categories = [
     { id: undefined, name: '全て' },

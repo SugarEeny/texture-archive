@@ -38,11 +38,11 @@ export function DuplicateCandidatesHeader({ stats, shownPairs, isLoading, onResc
               isLoading ? (
                 'スキャン中…'
               ) : (
-                '走査結果なし'
+                'スキャン結果なし'
               )
             ) : (
               <>
-                走査 {stats.scannedWorks} ・ 却下 {stats.dismissedPairs}
+                スキャン {stats.scannedWorks} ・ 却下 {stats.dismissedPairs}
               </>
             )}
           </span>

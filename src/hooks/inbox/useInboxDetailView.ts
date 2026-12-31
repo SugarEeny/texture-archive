@@ -13,6 +13,8 @@ export interface UseInboxDetailViewResult<T, K = number> {
   detailOpen: boolean;
   select: (item: T) => void;
   open: (item: T) => void;
+  /** 詳細を開いたまま別の行へ移る（SP では ?id を差し替え、履歴は積まない） */
+  moveTo: (item: T) => void;
   close: () => void;
 }
 
@@ -133,6 +135,24 @@ export function useInboxDetailView<T, K extends string | number>(
     [isNarrow, searchParams, setSearchParams, setSelectedId, keyOf, param, serialize]
   );
 
+  const moveTo = useCallback(
+    (item: T) => {
+      const key = keyOf(item);
+      setSelectedId(key);
+      if (!searchParams.has(param)) return;
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set(param, serialize(key));
+          return next;
+        },
+        // state を引き継がないと、「‹ 一覧」が履歴を戻れなくなる
+        { replace: true, state: location.state }
+      );
+    },
+    [searchParams, setSearchParams, setSelectedId, keyOf, param, serialize, location.state]
+  );
+
   const close = useCallback(() => {
     const state = location.state as InboxDetailHistoryState | null;
     if (state?.inboxDetail) {
@@ -159,6 +179,7 @@ export function useInboxDetailView<T, K extends string | number>(
     detailOpen: view.detailOpen,
     select,
     open,
+    moveTo,
     close
   };
 }

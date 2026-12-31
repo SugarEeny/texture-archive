@@ -58,7 +58,15 @@
 
 ## 入れる
 
-Docker の入った x86_64 の Linux で動きます。
+Docker の入った 64 ビットの Linux（x86_64 / arm64）で動きます。
+
+| | 最低 | 推奨 |
+|---|---|---|
+| CPU / メモリ | 2 コア / 2 GB | 4 コア / 4 GB |
+| ディスク | 5 GB と、作品の分 | データの置き場所は SSD |
+| ブラウザ | Chrome / Edge 111、Safari（iOS）16.4、Firefox 128 | それぞれの最新版 |
+
+数字は見積もりです。根拠と、確かめてある組み合わせは[動作環境](docs/install.md#動作環境)にあります。
 
 ```bash
 mkdir texture-archive && cd texture-archive

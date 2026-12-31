@@ -12,6 +12,7 @@ import { formatDateTimeForDisplay } from '../formatters';
 import { formatAmountWithCode } from '../formatPrice';
 import { releaseDateLabelOf } from '../releaseDateLabel';
 import { formatPurchaseDay, formatReleaseDateTime, isDateOnly } from '../releaseDateTime';
+import { canonicalTags } from './canonicalTags';
 
 export interface FactRow {
   label: string;
@@ -24,6 +25,7 @@ export interface CollectedFacts {
   /** 買った事実。resolved が無い間は null（読み込み中）、resolved があって purchase が無ければ 'none' */
   purchase: { purchasedAt: string; amount: string; linked: boolean } | 'none' | null;
   credits: { name: string; role: string }[];
+  /** 登録済みのタグは本来の名前で 1 つずつ。resolved が無い間は届いた表記のまま */
   tags: string[];
   /** payload.extra を key: value で。配列は ', ' で結合 */
   extras: FactRow[];
@@ -84,6 +86,11 @@ function buildPurchase(resolved: CollectedResolved | null): CollectedFacts['purc
   };
 }
 
+function buildTags(item: CollectedItem, resolved: CollectedResolved | null): string[] {
+  if (resolved === null) return item.payload.tagNames;
+  return [...new Set(canonicalTags(resolved.resolved.tags).map((t) => t.name))];
+}
+
 function buildExtras(item: CollectedItem): FactRow[] {
   const extra = item.payload.extra;
   if (!extra) return [];
@@ -100,7 +107,8 @@ function buildFooter(item: CollectedItem): string {
 }
 
 /**
- * クレジット・タグは resolved（対応表で引けた id）を使わず、常に payload の表記のまま出す。
+ * クレジットは resolved（対応表で引けた id）を使わず、常に payload の表記のまま出す。
+ * タグは別名を本来の名前へまとめるので resolved を使う（無い間は payload の表記）。
  * `platformType` は採録の行き先の種別（呼び出し側が collectedDestinationKind で引く。マスタに
  * 無ければ null）。基本欄の呼び名（日付・代表者）はこれで決まる。渡し忘れを型で拾うため必須
  */
@@ -113,7 +121,7 @@ export function buildCollectedFacts(
     basic: buildBasic(item, platformType),
     purchase: buildPurchase(resolved),
     credits: item.payload.creators.map((c) => ({ name: c.name, role: c.sourceRole })),
-    tags: item.payload.tagNames,
+    tags: buildTags(item, resolved),
     extras: buildExtras(item),
     footer: buildFooter(item)
   };

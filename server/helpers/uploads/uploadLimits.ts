@@ -9,6 +9,19 @@ const MOD = 'uploadLimits';
  * 1000 進数（SI の GB）ではなく 1024 進数を使うのは、設定の既定値 50 GiB が
  * ちょうど「50.0 GB」と表示されるようにするため（アップロード設定 UI と一致させる）。
  */
+const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
+
+/** 大きさに合う単位で出す（1 つの単位に決めると、小さいものが 0.0 になる） */
+export function formatBytes(bytes: number): string {
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${unit === 0 ? value : value.toFixed(1)} ${BYTE_UNITS[unit]}`;
+}
+
 export function formatBytesGB(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
@@ -25,8 +38,7 @@ export interface CheckUploadAllowedParams {
 }
 
 export type CheckUploadAllowedResult =
-  | { ok: true }
-  | { ok: false; status: 413 | 507; message: string };
+  { ok: true } | { ok: false; status: 413 | 507; message: string };
 
 /**
  * 純関数: 1ファイルの上限とディスクの空きから、このアップロードを受け付けてよいか判定する。

@@ -174,6 +174,7 @@ export function SubscriptionPlanFormDialog({
       open={open}
       onOpenChange={handleOpenChange}
       title={title}
+      recordId={initialValues?.id}
       fields={fields}
       rows={showFee ? ROWS_WITH_FEE : ROWS_WITHOUT_FEE}
       size='wide'

@@ -16,13 +16,13 @@ import { resolveContentCreatorIds } from '../helpers/contentCreators';
 import { aggregateSeriesCredits, type SeriesCredit } from '../helpers/seriesProfile';
 import { requireScope } from '../middleware/accessScope';
 import {
+  ALIAS_SELECT,
+  aliasNamesOf,
   parseAliasInput,
   assertAliasesExcludeOwnName,
   assertSeriesNameNotAliased,
   assertSeriesAliasesAvailable
 } from '../helpers/entityAliases';
-
-const ALIAS_SELECT = { aliases: { select: { name: true }, orderBy: { name: 'asc' as const } } };
 
 // シリーズは publisher と違い Content 直下の外部キーのためリレーションを辿らずに済む
 const OVERVIEW_CONTENT_SELECT = {
@@ -108,7 +108,7 @@ export function createSeriesRouter(db: PrismaClient) {
         series.map(({ _count, aliases, ...s }) => ({
           ...s,
           usageCount: _count.contents,
-          aliases: aliases.map((a) => a.name)
+          aliases: aliasNamesOf({ aliases })
         }))
       );
     })
@@ -122,7 +122,7 @@ export function createSeriesRouter(db: PrismaClient) {
       const [series, contents] = await Promise.all([
         db.series.findMany({
           orderBy: { title: 'asc' },
-          include: { aliases: { select: { name: true } } }
+          include: ALIAS_SELECT
         }),
         db.content.findMany({
           where: withMaturity({ parentContentId: null, deletedAt: null }, requireScope(req)),
@@ -160,7 +160,7 @@ export function createSeriesRouter(db: PrismaClient) {
           {
             id: s.id,
             name: s.title,
-            aliases: s.aliases.map((a) => a.name),
+            aliases: aliasNamesOf(s),
             contentCount: agg.contentCount,
             thumbnails: agg.thumbnails,
             imageUrl: usage.get(s.id)?.representativeThumbnailUrl ?? null
@@ -220,7 +220,7 @@ export function createSeriesRouter(db: PrismaClient) {
             // Series はアイコンの概念を持たない。絵は所属作品の代表サムネで賄う
             iconPath: null,
             imageUrl: counts?.representativeThumbnailUrl ?? null,
-            aliases: s.aliases.map((a) => a.name),
+            aliases: aliasNamesOf(s),
             ...toCountsResponse(counts)
           };
         })
@@ -270,7 +270,7 @@ export function createSeriesRouter(db: PrismaClient) {
         imageUrl: usage.get(id)?.representativeThumbnailUrl ?? null,
         finishedCount,
         credits: await loadSeriesCredits(db, contents),
-        aliases: series.aliases.map((a) => a.name)
+        aliases: aliasNamesOf(series)
       });
     })
   );
@@ -321,7 +321,7 @@ export function createSeriesRouter(db: PrismaClient) {
       // ファイル名由来の NFD が混ざりうるため、書き込み時に NFC へ揃える（docs/lessons.md「Unicode 正規化」）。
       // title が未指定（undefined）の場合は元の挙動どおり Prisma がフィールドごと無視する
       const nextTitle = typeof title === 'string' ? title.normalize('NFC') : existing.title;
-      const finalAliases = nextAliases ?? existing.aliases.map((a) => a.name);
+      const finalAliases = nextAliases ?? aliasNamesOf(existing);
       // 「本名と別名に同じ文字列を置かない」（実装計画 D2）。自分自身との比較は
       // 「置き換え後の別名リスト」で判定し、他レコードとの比較は selfId で自分を除いて
       // 判定する（改名しつつ旧名を別名へ落とす更新を1リクエストで通すため。D5）

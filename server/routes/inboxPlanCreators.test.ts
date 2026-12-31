@@ -147,6 +147,23 @@ describe('POST /api/inbox/plans/confirm', () => {
     expect(rows.find((r) => r.name === '消えた')?.plan?.archivedAt).not.toBeNull();
   });
 
+  it('同じ人の別のサイトのアカウントにも、対応が付く', async () => {
+    await addPlan({ name: '標準' });
+    await db.collectedCreatorProfile.create({
+      data: {
+        platformId,
+        creatorExternalId: 'site-1',
+        name: '作家A',
+        lastSeenAt: new Date(),
+        accounts: {
+          create: { platformName: 'テスト支援サイト', externalId: 'site-9', basis: 'site' }
+        }
+      }
+    });
+    expect((await post(body())).status).toBe(200);
+    expect(await db.collectedPayeeCreator.count({ where: { payeeExternalId: 'site-9' } })).toBe(1);
+  });
+
   it('同じ対応でも反映をやり直す（新しく届いた行が結ばれる）', async () => {
     await addPlan({ name: '最初' });
     expect((await post(body())).body.outcome).toBe('created');

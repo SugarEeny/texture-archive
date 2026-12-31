@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { ALL_FIELDS, type ApplyOptions } from './applyPlanTypes';
 import { buildPlanChanges, type BuildPlanChangesParams } from './planChanges';
 import type { MetadataPatch } from '../../../src/utils/fileMetadata/applyMetadataImport';
+import { NO_PROVISIONAL } from './provisionalValues';
 
 const DEFAULT_OPTIONS: ApplyOptions = { fields: ALL_FIELDS, overwrite: false };
 const OVERWRITE_OPTIONS: ApplyOptions = { fields: ALL_FIELDS, overwrite: true };
@@ -47,6 +48,7 @@ function callBuildPlanChanges(overrides: Partial<BuildPlanChangesParams>) {
     options: DEFAULT_OPTIONS,
     hasPaidPrice: false,
     hasThumbnail: false,
+    provisional: NO_PROVISIONAL,
     ...overrides
   });
 }

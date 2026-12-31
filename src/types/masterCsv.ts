@@ -8,7 +8,9 @@ export type {
   MasterCsvColumnRole,
   MasterCsvRowError,
   MasterCsvDiffField,
+  MasterCsvRef,
   MasterCsvDiffRow,
+  MasterCsvSkippedRow,
   MasterCsvSummary,
   MasterCsvPlanDto
 } from '../../server/helpers/masterCsv/dto';

@@ -14,6 +14,7 @@ export interface MasterCsvView {
 
 const SHARED_NOTES = [
   'CSV に載せた行は、載っている列の値で上書きされます（空欄 = 消す）。列ごと消せばその項目は変わりません。',
+  'id が空の行は新しく作ります。同じものが登録済みなら、その行だけスキップします（内容は反映しません）。',
   '保存は必ず「CSV UTF-8（コンマ区切り）」で。ANSI / Shift_JIS は読み込めません。',
   'Excel は 007 や 2024-1、先頭が = の値を勝手に変換します。全列を文字列として開いてください。'
 ];
@@ -31,10 +32,11 @@ export const MASTER_CSV_VIEWS: Record<MasterCsvKindId, MasterCsvView> = {
   },
   'tag-categories': {
     label: 'タグカテゴリー',
-    description: 'カテゴリー名をまとめて編集します。',
+    description: 'カテゴリー名と、括弧の中に来たら分ける設定をまとめて編集します。',
     notes: [
       ...SHARED_NOTES,
       'CSV から行を消してもカテゴリーは削除されません。',
+      'auto_split は、括弧の中に来たらキャラと分けて付けるカテゴリーに true と書きます。',
       'tag_count は表示専用です。',
       'カテゴリー名を変えたら、タグの CSV は書き出し直してください（タグ側は名前で参照しています）。'
     ]

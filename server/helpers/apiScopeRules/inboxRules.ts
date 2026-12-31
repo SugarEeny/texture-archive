@@ -116,6 +116,9 @@ export const INBOX_RULES: readonly ScopeRule[] = [
   { methods: GET, re: /^\/inbox\/payments\/proposals$/, scope: 'money:read' },
   // クリエイター単位の取り込みの一覧（決済の額を含むので money:read）
   { methods: GET, re: /^\/inbox\/creators$/, scope: 'money:read' },
+  // 同じ人かもしれないクリエイターの組。金額を含まないので inbox:read。「別の人」と決めるのはマスタへの判断なので master:write
+  { methods: GET, re: /^\/inbox\/creators\/same$/, scope: 'inbox:read' },
+  { methods: ['POST'], re: /^\/inbox\/creators\/separate$/, scope: 'master:write' },
   // 届いたパブリッシャーの一覧と受け皿の画像（§21）。金額を含まないので inbox:read
   { methods: GET, re: /^\/inbox\/publishers$/, scope: 'inbox:read' },
   { methods: GET, re: new RegExp(`^/inbox/publisher-profiles/${N}/icon$`), scope: 'inbox:read' },
@@ -132,6 +135,11 @@ export const INBOX_RULES: readonly ScopeRule[] = [
   // 採録のパブリッシャーのサイト上の ID → Publisher の対応を覚える。人がダイアログで確定した出版社を対応表
   // （マスタ）へ書くので master:write（`/inbox/payee-creators/remember` と同じ枠。投函だけのキーでは叩けない）
   { methods: ['POST'], re: /^\/inbox\/site-publishers\/remember$/, scope: 'master:write' },
+  // 採録に出てくる未登録のタグ。一覧と、付ける作品の数（POST だが何も書かない）は金額を含まないので inbox:read
+  { methods: GET, re: /^\/inbox\/tags$/, scope: 'inbox:read' },
+  { methods: ['POST'], re: /^\/inbox\/tags\/usage$/, scope: 'inbox:read' },
+  // 登録・別名・分ける・「出さない」は人の判断でタグのマスタを変え、作品にも付けるので master:write（`/tags/remap` と同じ枠）
+  { methods: ['POST'], re: /^\/inbox\/tags\/(register|alias|split|hide)$/, scope: 'master:write' },
   // **紐付けだけ contents:write。** どの作品なのかを決めるのは人の判断で、拡張の
   // キー（inbox:*）で作品の鍵を書き換えられるようにしない。apiScopes.ts の
   // 「実体化は別 API で contents:write 側に寄せる」という宣言どおりの配置

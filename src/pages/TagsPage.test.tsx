@@ -142,10 +142,10 @@ describe('TagsPage', () => {
     expect(screen.queryByText('うみ')).toBeNull();
   });
 
-  it('作品数順に並べ替えられる', async () => {
+  it('作品数の少ない順に並べ替えられる', async () => {
     await renderPage();
     await userEvent.click(screen.getByRole('combobox'));
-    await userEvent.click(screen.getByRole('option', { name: '作品数順' }));
+    await userEvent.click(screen.getByRole('option', { name: '作品が少ない順' }));
     const names = screen
       .getAllByRole('button')
       .map((b) => b.textContent ?? '')

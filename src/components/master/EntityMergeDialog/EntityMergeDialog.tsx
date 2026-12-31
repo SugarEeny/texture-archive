@@ -1,6 +1,7 @@
-import { useCallback } from 'react';
+import { useCallback, type ComponentProps } from 'react';
 import { Button } from '@/components/ui/button';
 import { UnifiedModal } from '@/components/UnifiedModal';
+import { ModalScrollLayout } from '@/components/common/ModalScrollLayout';
 import { useEntityMergeDialog } from '@/hooks/useEntityMergeDialog';
 import { MERGE_KIND_TEXT, mergeIntroText, type MergeCandidateEntity } from '@/utils/entityMerge';
 import type { EntityMergeBody, EntityMergeKind, EntityMergePreview } from '@/services/api';
@@ -16,6 +17,10 @@ interface Props {
   from: MergeCandidateEntity;
   /** 相手候補の全件（呼び出し側が With Usage 型から正規化して渡す） */
   candidates: MergeCandidateEntity[];
+  /** 相手が決まっている入口（同じ人かもしれない組）で、はじめに選んでおく相手 */
+  initialToId?: number;
+  /** 別のモーダルの上に重ねて開くとき 'stacked' */
+  layer?: ComponentProps<typeof UnifiedModal>['layer'];
   onPreview: (body: EntityMergeBody) => Promise<EntityMergePreview>;
   onApply: (body: EntityMergeBody) => Promise<EntityMergePreview>;
 }
@@ -38,6 +43,8 @@ export function EntityMergeDialog({
   kind,
   from,
   candidates,
+  initialToId,
+  layer,
   onPreview,
   onApply
 }: Props) {
@@ -46,6 +53,7 @@ export function EntityMergeDialog({
     kind,
     from,
     candidates,
+    initialToId,
     onPreview,
     onApply,
     onDone: handleClose
@@ -61,72 +69,81 @@ export function EntityMergeDialog({
       closeOnBrowserBack
       open={open}
       onOpenChange={onOpenChange}
+      layer={layer}
       // 誤操作で閉じると選び直しになるうえ undo の無い操作なので、背景クリックでは閉じない
       closeOnBackdropClick={false}
-      className='@container w-full max-w-2xl max-h-[85vh] overflow-y-auto p-6'
+      className='@container flex max-h-[85vh] w-full max-w-2xl flex-col'
     >
-      <div role='alertdialog' aria-modal='true' className='flex flex-col gap-4'>
-        <div>
-          <h2 className='text-lg font-semibold'>{text.dialogTitle}</h2>
-          <p className='mt-1 text-xs text-muted-foreground'>
-            <span className='font-medium text-foreground'>{from.name}</span>
-            {introSuffix}
-          </p>
+      <ModalScrollLayout
+        role='alertdialog'
+        aria-modal='true'
+        footer={
+          <div className='flex flex-col gap-2'>
+            {merge.error !== null && (
+              <p role='alert' className='text-xs text-destructive'>
+                {merge.error}
+              </p>
+            )}
+
+            <div className='flex flex-col-reverse gap-2 @sm:flex-row @sm:justify-end'>
+              <Button
+                variant='ghost'
+                className='w-full @sm:w-auto'
+                onClick={handleClose}
+                disabled={merge.isApplying}
+              >
+                キャンセル
+              </Button>
+              <Button
+                variant='outline'
+                className='w-full @sm:w-auto'
+                onClick={merge.runPreview}
+                disabled={!merge.canPreview}
+              >
+                件数を確認
+              </Button>
+              <Button
+                variant='destructive'
+                className='w-full @sm:w-auto'
+                onClick={merge.runApply}
+                disabled={!merge.canApply}
+              >
+                統合する
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <div className='flex flex-col gap-4'>
+          <div>
+            <h2 className='text-lg font-semibold'>{text.dialogTitle}</h2>
+            <p className='mt-1 text-xs text-muted-foreground'>
+              <span className='font-medium text-foreground'>{from.name}</span>
+              {introSuffix}
+            </p>
+          </div>
+
+          <MergeCandidateList
+            kind={merge.kind}
+            searchText={merge.searchText}
+            setSearchText={merge.setSearchText}
+            rankedCandidates={merge.rankedCandidates}
+            selectedToId={merge.selectedToId}
+            selectTarget={merge.selectTarget}
+          />
+
+          <MergeNameChoice
+            kind={merge.kind}
+            fromName={from.name}
+            showNameChoice={merge.showNameChoice}
+            keepName={merge.keepName}
+            setKeepName={merge.setKeepName}
+            selectedCandidate={merge.selectedCandidate}
+          />
+
+          <MergePreviewPanel kind={merge.kind} preview={merge.preview} />
         </div>
-
-        <MergeCandidateList
-          kind={merge.kind}
-          searchText={merge.searchText}
-          setSearchText={merge.setSearchText}
-          rankedCandidates={merge.rankedCandidates}
-          selectedToId={merge.selectedToId}
-          selectTarget={merge.selectTarget}
-        />
-
-        <MergeNameChoice
-          kind={merge.kind}
-          fromName={from.name}
-          showNameChoice={merge.showNameChoice}
-          keepName={merge.keepName}
-          setKeepName={merge.setKeepName}
-          selectedCandidate={merge.selectedCandidate}
-        />
-
-        <MergePreviewPanel kind={merge.kind} preview={merge.preview} />
-
-        {merge.error !== null && (
-          <p role='alert' className='text-xs text-destructive'>
-            {merge.error}
-          </p>
-        )}
-
-        <div className='flex flex-col-reverse gap-2 @sm:flex-row @sm:justify-end'>
-          <Button
-            variant='ghost'
-            className='w-full @sm:w-auto'
-            onClick={handleClose}
-            disabled={merge.isApplying}
-          >
-            キャンセル
-          </Button>
-          <Button
-            variant='outline'
-            className='w-full @sm:w-auto'
-            onClick={merge.runPreview}
-            disabled={!merge.canPreview}
-          >
-            件数を確認
-          </Button>
-          <Button
-            variant='destructive'
-            className='w-full @sm:w-auto'
-            onClick={merge.runApply}
-            disabled={!merge.canApply}
-          >
-            統合する
-          </Button>
-        </div>
-      </div>
+      </ModalScrollLayout>
     </UnifiedModal>
   );
 }

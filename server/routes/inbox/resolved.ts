@@ -5,8 +5,7 @@ import { HttpError } from '../../helpers/HttpError';
 import { logger } from '../../helpers/logger';
 import { collectedPayloadSchema, type CollectedPayload } from '../../helpers/inbox/collectedSchema';
 import { resolveCollectedPayload } from '../../helpers/inbox/resolveCollected';
-import { pickPlanForRequiredFee } from '../../helpers/inbox/pickPlanForRequiredFee';
-import type { CollectedPlanSuggestion } from '../../helpers/inbox/collectedDtoTypes';
+import { suggestPlan } from '../../helpers/inbox/suggestPlan';
 import { findLinkedContents, linkedContentOf } from '../../helpers/inbox/linkedContents';
 import {
   COLLECTED_SELECT,
@@ -15,7 +14,6 @@ import {
   type CollectedRow
 } from './collectedDto';
 import { formatAcquiredAtOutput } from '../../helpers/priceRecordAcquiredAt';
-import { toAmount } from '../../helpers/stats/moneyAmount';
 
 const LOG_MOD = 'inbox/resolved';
 
@@ -117,45 +115,6 @@ function toPurchase(row: PurchaseRow) {
     currency: row.currency,
     /** 既に人が作品へ取り込んでいるか。true なら再取り込みで支出を増やさないよう既定 OFF */
     linked: row.priceRecordId !== null
-  };
-}
-
-/** 必要額を満たすプランの候補。必要額が無い・作者が未解決・該当なしなら null */
-async function suggestPlan(
-  db: PrismaClient,
-  platformId: number,
-  payload: CollectedPayload,
-  resolved: { primaryCreator: { creatorId: number | null } | null }
-): Promise<CollectedPlanSuggestion | null> {
-  const { requiredFee } = payload;
-  const creatorId = resolved.primaryCreator?.creatorId ?? null;
-  if (!requiredFee || creatorId === null) return null;
-  const plans = await db.subscriptionPlan.findMany({
-    where: { authorId: creatorId, archivedAt: null },
-    // 月額は既定の取得結果から外れている（prismaClient の全体 omit）ので明示的に取る
-    select: {
-      id: true,
-      name: true,
-      tier: true,
-      fee: true,
-      currency: true,
-      archivedAt: true,
-      collectedPlan: { select: { platformId: true, supporting: true } }
-    }
-  });
-  const picked = pickPlanForRequiredFee(
-    requiredFee,
-    plans.map((p) => ({ ...p, fee: toAmount(p.fee) })),
-    platformId
-  );
-  if (!picked) return null;
-  return {
-    creatorId,
-    planId: picked.id,
-    name: picked.name,
-    fee: picked.fee,
-    currency: picked.currency,
-    requiredFee
   };
 }
 

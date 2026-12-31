@@ -109,11 +109,13 @@ describe('diffGroupsApi.startDiffGroupScan', () => {
   });
 
   it('既に走っていれば 409 をサーバの文言つきで投げる', async () => {
-    mockApiFetch.mockResolvedValue(errJson(409, { error: '差分グループの走査は既に実行中です' }));
+    mockApiFetch.mockResolvedValue(
+      errJson(409, { error: '差分グループのスキャンは既に実行中です' })
+    );
 
     await expect(diffGroupsApi.startDiffGroupScan()).rejects.toMatchObject({
       status: 409,
-      message: '差分グループの走査は既に実行中です'
+      message: '差分グループのスキャンは既に実行中です'
     });
   });
 });

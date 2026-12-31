@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { includesMatch } from '@/utils/kanaMatch';
 import { ArrowRight, X } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
-import { formatTagName } from '@/utils/tagUtils';
+import { useTagLabel } from '@/hooks/useTagLabel';
 import {
   MAX_TARGETS_PER_ROW,
   nameKey,
@@ -44,6 +44,7 @@ function TagCleanupRowBase({
   onChangeTargets
 }: Props) {
   const [pending, setPending] = useState('');
+  const tagLabel = useTagLabel();
 
   const suggestions = useMemo(() => {
     const q = pending.trim();
@@ -164,7 +165,7 @@ function TagCleanupRowBase({
                   className='rounded-full bg-muted px-2 py-0.5 text-xs transition-colors hover:bg-primary/10 hover:text-primary'
                   onClick={() => addTarget({ id: option.id, name: option.name })}
                 >
-                  + {formatTagName(option.name, option.primaryParentTitle)}
+                  + {tagLabel(option)}
                 </button>
               ))}
             </div>

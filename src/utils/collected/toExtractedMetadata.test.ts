@@ -47,8 +47,8 @@ const RESOLVED: CollectedResolved = {
     ],
     primaryCreator: { name: 'サークルA', creatorId: 30 },
     tags: [
-      { name: 'ふぁんたじー', tagIds: [10] },
-      { name: '冒険', tagIds: [] }
+      { name: 'ふぁんたじー', tagIds: [10], tagTitles: ['ファンタジー'] },
+      { name: '冒険', tagIds: [], tagTitles: [] }
     ],
     publisher: { name: 'さんぷる社', id: 5 },
     series: { name: '魔女の旅', id: null },
@@ -102,9 +102,9 @@ describe('toExtractedMetadata - metadata', () => {
     ]);
   });
 
-  it('tags は名前と tagIds を同順で持つ', () => {
+  it('tags は名前（登録済みは本来の名前）と tagIds を同順で持つ', () => {
     const { metadata } = toExtractedMetadata(RESOLVED, ADD);
-    expect(metadata.tagNames).toEqual(['ふぁんたじー', '冒険']);
+    expect(metadata.tagNames).toEqual(['ファンタジー', '冒険']);
     expect(metadata.tagIds).toEqual([[10], []]);
   });
 

@@ -69,6 +69,7 @@ export function buildContractFilterDefs(
       options: platformOptions,
       resolveLabel: (id) => platformNameById.get(Number(id)) ?? null,
       valuesOf: (c) => resolveContractPlatformIds(c, platformIdsByPlan).map(String),
+      allowMatchAll: true,
       labelsReady
     },
     {

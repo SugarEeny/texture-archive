@@ -14,7 +14,10 @@ import type { MasterCsvColumn, MasterCsvKindId, MasterCsvPlanDto } from './dto';
 export type MasterCsvDb = PrismaClient | Prisma.TransactionClient;
 
 export interface MasterCsvPlan extends Omit<MasterCsvPlanDto, 'baseline' | 'backupFile'> {
-  /** CSV が id 列で名指しした既存行。指紋（baseline）の母集団になる */
+  /**
+   * CSV が id 列で名指しした既存行と、スキップした新規の行の相手。指紋（baseline）の母集団になる。
+   * 相手も入れるので、下見で新規だった名前が後から登録されると、黙って飛ばさず 409 で止まる
+   */
   touchedIds: number[];
   /**
    * 適用する。**この plan を作ったのと同じ tx** で呼ぶこと。

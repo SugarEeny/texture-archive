@@ -21,6 +21,7 @@ function planOf(over: Partial<MasterCsvPlanDto> = {}): MasterCsvPlanDto {
     changedColumnCounts: { title: 1, aliases: 1 },
     errors: [],
     warnings: [],
+    skipped: [],
     ignoredColumns: [],
     baseline: 'base',
     backupFile: null,
@@ -60,6 +61,68 @@ describe('MasterCsvPreviewPanel', () => {
     });
     render(<MasterCsvPreviewPanel plan={plan} />);
     expect(screen.getByText('（新規）')).toBeInTheDocument();
+  });
+
+  it('ID で他のタグを指す列は、名前と ID を並べて出す', () => {
+    const plan = planOf({
+      diffs: [
+        {
+          line: 5,
+          id: 40,
+          label: '制服',
+          fields: [
+            {
+              column: 'parent_ids',
+              before: '12',
+              after: '12|34',
+              refs: {
+                before: [{ id: 12, name: '衣装' }],
+                after: [
+                  { id: 12, name: '衣装' },
+                  { id: 34, name: '学校' }
+                ]
+              }
+            },
+            {
+              column: 'primary_parent_id',
+              before: '',
+              after: '12',
+              refs: { before: [], after: [{ id: 12, name: '衣装' }] }
+            }
+          ]
+        }
+      ]
+    });
+    render(<MasterCsvPreviewPanel plan={plan} />);
+    const [, parents, primary] = screen.getAllByRole('row');
+    expect(parents).toHaveTextContent('衣装 (ID 12)→衣装 (ID 12)、学校 (ID 34)');
+    expect(primary).toHaveTextContent('（空）→衣装 (ID 12)');
+  });
+
+  it('対象の列にも ID を添える（同名のタグを見分けるため）', () => {
+    render(<MasterCsvPreviewPanel plan={planOf()} />);
+    expect(screen.getByText('(ID 1)').closest('td')).toHaveTextContent('SF (ID 1)');
+  });
+
+  it('飛ばす行の件数と、登録済みの相手を出す', () => {
+    const plan = planOf({
+      skipped: [
+        { line: 5, label: '制服', reason: 'same', existing: { id: 40, name: '制服' } },
+        { line: 8, label: 'みずぎ', reason: 'alias', existing: { id: 12, name: '水着' } }
+      ]
+    });
+    render(<MasterCsvPreviewPanel plan={plan} />);
+    expect(screen.getByText('スキップ').parentElement).toHaveTextContent('スキップ 2');
+    const items = within(screen.getByRole('list', { name: 'スキップする行' })).getAllByRole(
+      'listitem'
+    );
+    expect(items[0]).toHaveTextContent('5行目制服 → 登録済みの 制服 (ID 40)');
+    expect(items[1]).toHaveTextContent('8行目みずぎ → 水着 (ID 12) の別名として登録済み');
+  });
+
+  it('飛ばす行が無ければスキップの欄を出さない', () => {
+    render(<MasterCsvPreviewPanel plan={planOf()} />);
+    expect(screen.queryByText(/スキップ/)).not.toBeInTheDocument();
   });
 
   it('差分が無いときは表の代わりにその旨を出す', () => {

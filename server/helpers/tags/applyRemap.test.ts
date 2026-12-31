@@ -278,18 +278,22 @@ describe('applyRemapOp（別名とリダイレクト）', () => {
     });
   });
 
-  it('分割では既存の別名が全ての引き継ぎ先へ複製される', async () => {
+  it('分割では、既存の別名を主たる引き継ぎ先だけへ引き継ぐ（衣装などに関係の無い名前を付けない）', async () => {
     const from = await createTag('旧');
-    const a = await createTag('新A');
-    const b = await createTag('新B');
+    const costume = await createTag('衣装');
+    const character = await createTag('キャラ');
     await db.tagAlias.create({ data: { name: '大昔の名前', tagId: from.id } });
 
-    await apply(folded({ fromTagId: from.id, toTagIds: [a.id, b.id] }));
+    await apply(
+      folded({
+        fromTagId: from.id,
+        toTagIds: [costume.id, character.id],
+        primaryToTagId: character.id
+      })
+    );
 
     const aliases = await db.tagAlias.findMany({ where: { name: '大昔の名前' } });
-    expect(aliases.map((x) => x.tagId).sort((x, y) => x - y)).toEqual(
-      [a.id, b.id].sort((x, y) => x - y)
-    );
+    expect(aliases.map((x) => x.tagId)).toEqual([character.id]);
   });
 
   // TagRedirect.toTagId も Cascade。保存済みフィルタ条件の引き継ぎ先が消えると

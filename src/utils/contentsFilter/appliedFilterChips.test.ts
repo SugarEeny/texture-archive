@@ -9,7 +9,8 @@ import {
 const tags = [
   { id: 1, name: 'キャラA', primaryParentTitle: '作品X' },
   { id: 2, name: '風景' },
-  { id: 3, name: '水彩' }
+  { id: 3, name: '水彩', primaryParentTitle: '画材' },
+  { id: 4, name: 'キャラA', primaryParentTitle: '作品Y' }
 ];
 const platforms = [
   { id: '5', name: 'Booth' },
@@ -75,7 +76,7 @@ describe('buildAppliedFilterChips', () => {
     expect(chips[4].patch).toEqual({ maturityRatings: [] });
   });
 
-  it('タグと除外タグ（1 件だけ抜く）', () => {
+  it('タグと除外タグ（1 件だけ抜く）。親の名前は同名のタグがあるものだけ', () => {
     const chips = build({ includeTags: [1, 2], excludeTags: [3] });
     expect(chips.map((c) => [c.label, c.tone])).toEqual([
       ['タグ キャラA (作品X)', 'default'],

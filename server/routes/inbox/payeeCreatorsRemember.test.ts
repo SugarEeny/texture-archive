@@ -208,6 +208,25 @@ describe('POST /inbox/payee-creators/remember', () => {
     ]);
   });
 
+  it('覚えたら、同じ人の別のサイトのアカウントにも対応が付く', async () => {
+    await db.collectedCreatorProfile.create({
+      data: {
+        platformId,
+        creatorExternalId: 'site-1',
+        name: '作家A',
+        lastSeenAt: new Date(),
+        accounts: {
+          create: { platformName: '覚えるテスト', externalId: 'site-9', basis: 'site' }
+        }
+      }
+    });
+    await post(body());
+    expect(await rows()).toMatchObject([
+      { payeeExternalId: 'site-1', creatorId: creatorA },
+      { payeeExternalId: 'site-9', creatorId: creatorA }
+    ]);
+  });
+
   it('プロフィールの反映が失敗しても成功を返し、対応は残る', async () => {
     profiles.failNext = true;
 

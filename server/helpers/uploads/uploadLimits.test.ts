@@ -2,9 +2,19 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import fs from 'fs';
 import os from 'os';
-import { checkUploadAllowed, diskFreeBytes, formatBytesGB } from './uploadLimits';
+import { checkUploadAllowed, diskFreeBytes, formatBytes, formatBytesGB } from './uploadLimits';
 
 const GiB = 1024 * 1024 * 1024;
+
+describe('formatBytes', () => {
+  it('大きさに合う単位で出す', () => {
+    expect(formatBytes(0)).toBe('0 B');
+    expect(formatBytes(1023)).toBe('1023 B');
+    expect(formatBytes(1536)).toBe('1.5 KB');
+    expect(formatBytes(1.7 * 1024 ** 4)).toBe('1.7 TB');
+    expect(formatBytes(3000 * 1024 ** 4)).toBe('3000.0 TB');
+  });
+});
 
 describe('formatBytesGB', () => {
   it('1024 進数で GB 表記・小数1桁にする', () => {

@@ -202,10 +202,27 @@ describe('buildCollectedFacts', () => {
     ]);
   });
 
-  it('tags は tagNames をそのまま出す', () => {
-    const item = itemOf({ tagNames: ['ファンタジー', 'コメディ'] });
+  it('tags は resolved が無い間（読み込み中・取得失敗）、届いた表記のまま出す', () => {
+    const item = itemOf({ tagNames: ['幻想', 'コメディ'] });
     const facts = buildCollectedFacts(item, null, PLATFORM_TYPE);
-    expect(facts.tags).toEqual(['ファンタジー', 'コメディ']);
+    expect(facts.tags).toEqual(['幻想', 'コメディ']);
+  });
+
+  it('tags は resolved があれば本来の名前で 1 つずつ出す（未登録は届いた表記のまま）', () => {
+    const item = itemOf({ tagNames: ['幻想', 'ファンタジー', '旧名', '新しいタグ'] });
+    const resolved = makeCollectedResolved({
+      resolved: {
+        tags: [
+          { name: '幻想', tagIds: [10], tagTitles: ['ファンタジー'] },
+          { name: 'ファンタジー', tagIds: [10], tagTitles: ['ファンタジー'] },
+          // 親が違う同名のタグ。名前だけの表示では見分けられないので 1 つにする
+          { name: '旧名', tagIds: [1, 2], tagTitles: ['制服', '制服'] },
+          { name: '新しいタグ', tagIds: [], tagTitles: [] }
+        ]
+      }
+    });
+    const facts = buildCollectedFacts(item, resolved, PLATFORM_TYPE);
+    expect(facts.tags).toEqual(['ファンタジー', '制服', '新しいタグ']);
   });
 
   it('extras は payload.extra を key: value で並べ、配列は ", " で結合する', () => {

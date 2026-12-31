@@ -26,6 +26,7 @@ app.use(
   '/api/master-csv',
   express.raw({ type: ['text/csv', 'text/plain'], limit: MASTER_CSV_LIMITS.maxBodyBytes })
 );
+app.use(express.json());
 app.use(stubAuth());
 app.use('/api', (req, res, next) => createMasterCsvRouter(db, dataDir)(req, res, next));
 app.use(errorHandler);
@@ -198,6 +199,53 @@ describe('POST /api/master-csv/tags/preview', () => {
     expect(res.body.error).toMatch(/text\/csv/);
   });
 
+  it('親の列の差分に、指しているタグの名前を ID と一緒に載せる', async () => {
+    const costume = await db.tag.create({ data: { title: '衣装' } });
+    const school = await db.tag.create({ data: { title: '学校' } });
+    const uniform = await db.tag.create({
+      data: { title: '制服', parents: { create: [{ parentId: costume.id }] } }
+    });
+    // 同じ CSV で親の名前も変える。左は変更前、右は変更後の名前になる
+    const csv =
+      'id,title,parent_ids,primary_parent_id\r\n' +
+      `${costume.id},コスチューム,,\r\n` +
+      `${uniform.id},制服,${costume.id}|${school.id},${costume.id}\r\n`;
+    const res = await post('tags', 'preview', csv);
+    expect(res.body.errors).toEqual([]);
+    const row = res.body.diffs.find((d: { id: number }) => d.id === uniform.id);
+    expect(row.fields).toEqual([
+      {
+        column: 'parent_ids',
+        before: `${costume.id}`,
+        after: `${costume.id}|${school.id}`,
+        refs: {
+          before: [{ id: costume.id, name: '衣装' }],
+          after: [
+            { id: costume.id, name: 'コスチューム' },
+            { id: school.id, name: '学校' }
+          ]
+        }
+      },
+      {
+        column: 'primary_parent_id',
+        before: '',
+        after: `${costume.id}`,
+        refs: { before: [], after: [{ id: costume.id, name: 'コスチューム' }] }
+      }
+    ]);
+    // ID を使わない列には付けない
+    const renamed = res.body.diffs.find((d: { id: number }) => d.id === costume.id);
+    expect(renamed.fields).toEqual([{ column: 'title', before: '衣装', after: 'コスチューム' }]);
+  });
+
+  it('同じ ID が複数の行にあるエラーに、登録済みの名前を添える', async () => {
+    const tag = await db.tag.create({ data: { title: '制服' } });
+    const res = await post('tags', 'preview', `id,title\r\n${tag.id},A\r\n${tag.id},B\r\n`);
+    expect(res.body.errors[0].message).toBe(
+      `id ${tag.id}（制服）が複数の行にあります（2行目と3行目）`
+    );
+  });
+
   it('無視した列を返す', async () => {
     const tag = await db.tag.create({ data: { title: 'A' } });
     const res = await post('tags', 'preview', `id,title,memo\r\n${tag.id},A,あとで\r\n`);
@@ -331,5 +379,168 @@ describe('POST /api/master-csv/tags/import', () => {
     const preview = await post('tags', 'preview', csv);
     await post('tags', 'import', csv, preview.body.baseline);
     await expect(fs.readdir(path.join(dataDir, 'backups'))).rejects.toThrow();
+  });
+});
+
+describe('POST /api/master-csv/:kind/export（選んだ行だけの書き出し）', () => {
+  const exportSelected = (kind: string, body: object) =>
+    request(app).post(`/api/master-csv/${kind}/export`).send(body);
+
+  it('指定した ID の行だけを、全件と同じ列・ID 順で書き出す', async () => {
+    const { parent } = await seedTricky();
+    const all = (await exportCsv('?profile=plain')).text.trimEnd().split('\n');
+    const child = await db.tag.findFirstOrThrow({ where: { title: '普通の子' } });
+    const res = await exportSelected('tags', { ids: [child.id, parent.id], profile: 'plain' });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/text\/csv; charset=utf-8/);
+    expect(res.headers['content-disposition']).toMatch(/ta-tags-\d{8}-\d{6}\.csv/);
+    const lines = res.text.trimEnd().split('\n');
+    expect(lines).toEqual([
+      all[0],
+      all.find((l) => l.startsWith(`"${parent.id}",`)),
+      all.find((l) => l.startsWith(`"${child.id}",`))
+    ]);
+    // 親が選ばれていなくても、子の行には親の名前が入る
+    const only = await exportSelected('tags', { ids: [child.id], profile: 'plain' });
+    expect(only.text).toContain('親タグ');
+  });
+
+  it('無編集で取り込むと変更なしになり、入っていないタグはそのまま残る', async () => {
+    const { parent } = await seedTricky();
+    const csv = (await exportSelected('tags', { ids: [parent.id] })).text;
+    const res = await post('tags', 'preview', csv);
+    expect(res.body.errors).toEqual([]);
+    expect(res.body.summary).toEqual({ created: 0, updated: 0, unchanged: 1, untouched: 4 });
+  });
+
+  it('もう無い ID は飛ばす', async () => {
+    const tag = await db.tag.create({ data: { title: 'A' } });
+    const res = await exportSelected('tags', { ids: [tag.id, tag.id + 1000], profile: 'plain' });
+    expect(res.text.trimEnd().split('\n')).toHaveLength(2);
+  });
+
+  it('カテゴリーでも使える', async () => {
+    await db.tagCategory.create({ data: { name: 'A' } });
+    const b = await db.tagCategory.create({ data: { name: 'B' } });
+    const res = await exportSelected('tag-categories', { ids: [b.id], profile: 'plain' });
+    expect(res.text).toBe(`"id","name","auto_split","tag_count"\n"${b.id}","B","","0"\n`);
+  });
+
+  it('ids が無い・空・数でない要求は 400（黙って全件を返さない）', async () => {
+    for (const body of [{}, { ids: [] }, { ids: '1' }, { ids: ['1'] }, { ids: [1.5] }]) {
+      expect((await exportSelected('tags', body)).status).toBe(400);
+    }
+    expect((await exportSelected('tags', { ids: [1], profile: 'x' })).status).toBe(400);
+    expect((await exportSelected('nope', { ids: [1] })).status).toBe(404);
+  });
+});
+
+describe('登録済みの新規の行をスキップする', () => {
+  it('名前と主たる親が同じタグがあれば、その行だけ飛ばして残りを取り込む', async () => {
+    const parent = await db.tag.create({ data: { title: '衣装' } });
+    const child = await db.tag.create({
+      data: {
+        title: '制服',
+        primaryParentId: parent.id,
+        parents: { create: [{ parentId: parent.id }] }
+      }
+    });
+    const csv =
+      'id,title,aliases,parent_ids,primary_parent_id\r\n' +
+      `,制服,せいふく,${parent.id},${parent.id}\r\n` +
+      ',新しいタグ,,,\r\n';
+    const { preview, applied } = await roundTrip(csv);
+    expect(preview.body.errors).toEqual([]);
+    expect(preview.body.skipped).toEqual([
+      { line: 2, label: '制服', reason: 'same', existing: { id: child.id, name: '制服' } }
+    ]);
+    // スキップの相手は CSV に出てきたタグなので「CSV に無い既存」に数えない
+    expect(preview.body.summary).toEqual({ created: 1, updated: 0, unchanged: 0, untouched: 1 });
+    expect(applied.status).toBe(200);
+    const rows = await db.tag.findMany({ include: { aliases: true }, orderBy: { id: 'asc' } });
+    expect(rows.map((r) => r.title)).toEqual(['衣装', '制服', '新しいタグ']);
+    // 飛ばした行の内容は反映しない
+    expect(rows[1]?.aliases).toEqual([]);
+  });
+
+  it('別名として登録済みの名前も飛ばす', async () => {
+    const tag = await db.tag.create({
+      data: { title: '水着', aliases: { create: [{ name: 'みずぎ' }] } }
+    });
+    const res = await post('tags', 'preview', 'id,title\r\n,みずぎ\r\n');
+    expect(res.body.errors).toEqual([]);
+    expect(res.body.skipped).toEqual([
+      { line: 2, label: 'みずぎ', reason: 'alias', existing: { id: tag.id, name: '水着' } }
+    ]);
+  });
+
+  it('同じ名前でも主たる親が違えば、別のタグとして作る', async () => {
+    const parent = await db.tag.create({ data: { title: '衣装' } });
+    await db.tag.create({ data: { title: '制服' } });
+    const csv = `id,title,parent_ids,primary_parent_id\r\n,制服,${parent.id},${parent.id}\r\n`;
+    const { preview, applied } = await roundTrip(csv);
+    expect(preview.body.skipped).toEqual([]);
+    expect(applied.body.summary.created).toBe(1);
+  });
+
+  it('飛ばす行のカテゴリーが存在しなくても、取り込みを止めない', async () => {
+    await db.tag.create({ data: { title: 'A' } });
+    const csv = 'id,title,category\r\n,A,無いカテゴリー\r\n,B,\r\n';
+    const res = await post('tags', 'preview', csv);
+    expect(res.body.errors).toEqual([]);
+    expect(res.body.skipped).toHaveLength(1);
+  });
+
+  it('同じ CSV を 2 回取り込んでもタグは増えない', async () => {
+    const csv = 'id,title,aliases\r\n,A,えー\r\n,B,\r\n';
+    await roundTrip(csv);
+    // 控えの名前は秒単位で、同じ秒の 2 回目は上書きせず止まる
+    await fs.rm(path.join(dataDir, 'backups'), { recursive: true });
+    const { applied } = await roundTrip(csv);
+    expect(applied.body.summary.created).toBe(0);
+    expect(applied.body.skipped).toHaveLength(2);
+    expect(await db.tag.count()).toBe(2);
+  });
+
+  it('id のある行を登録済みの名前へ変える編集は、今までどおり止める', async () => {
+    const a = await db.tag.create({ data: { title: 'A' } });
+    await db.tag.create({ data: { title: 'B' } });
+    const res = await post('tags', 'preview', `id,title\r\n${a.id},B\r\n`);
+    expect(res.body.errors).toHaveLength(1);
+    expect(res.body.skipped).toEqual([]);
+  });
+
+  it('新規の行どうしが同じ名前なら止める', async () => {
+    const res = await post('tags', 'preview', 'id,title\r\n,A\r\n,A\r\n');
+    expect(res.body.errors).toHaveLength(1);
+    expect(res.body.skipped).toEqual([]);
+  });
+
+  it('同じ CSV の改名で現れる名前は登録済みとみなさず、止める', async () => {
+    const a = await db.tag.create({ data: { title: 'A' } });
+    const res = await post('tags', 'preview', `id,title\r\n${a.id},X\r\n,X\r\n`);
+    expect(res.body.errors).toHaveLength(1);
+    expect(res.body.skipped).toEqual([]);
+  });
+
+  it('同じ CSV の改名で空いた名前は、新規の行が名乗れる', async () => {
+    const a = await db.tag.create({ data: { title: 'A' } });
+    const { applied } = await roundTrip(`id,title\r\n${a.id},A2\r\n,A\r\n`);
+    expect(applied.body.skipped).toEqual([]);
+    expect((await db.tag.findMany({ orderBy: { id: 'asc' } })).map((r) => r.title)).toEqual([
+      'A2',
+      'A'
+    ]);
+  });
+
+  it('下見で新規だった名前が、取り込みの前に登録されたら 409 で止める', async () => {
+    // 黙って飛ばすと、下見で「新規」と見せたものと結果が食い違う
+    const csv = 'id,title\r\n,A\r\n';
+    const preview = await post('tags', 'preview', csv);
+    expect(preview.body.summary.created).toBe(1);
+    await db.tag.create({ data: { title: 'A' } });
+    const res = await post('tags', 'import', csv, preview.body.baseline);
+    expect(res.status).toBe(409);
+    expect(await db.tag.count()).toBe(1);
   });
 });

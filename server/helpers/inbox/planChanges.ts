@@ -3,8 +3,10 @@ import type { ExtractedMetadata } from '../../../src/utils/fileMetadata/types';
 import type { MetadataPatch } from '../../../src/utils/fileMetadata/applyMetadataImport';
 import type { ContentUpdateBody } from '../../routes/contents/updateSchema';
 import type { ApplyOptions, PlanChange, RowWrite } from './applyPlanTypes';
+import { UNKNOWN_OWNER_NAME } from '../folderImport/newContentValues';
 import { dateLabel, descriptionExcerpt, hasValue, replaceInfo } from './planChangeValues';
 import { buildPriceChanges } from './planPriceChanges';
+import type { OwnerReplacement, ProvisionalState } from './provisionalValues';
 
 /**
  * `patch`（`applyMetadataImport` の結果）から、画面へ見せる変更点（`changes`）と
@@ -14,6 +16,7 @@ import { buildPriceChanges } from './planPriceChanges';
  * `changes` の各項目には `replaces`（作品に既にある値を置き換えるか）と、置き換えるときだけ
  * `before`（置き換え前の値の表示文字列）を添える。既定モードは常に空欄補完なので `replaces` は
  * 常に false（`buildInitialSelection` が現在値のある欄を最初から選ばせない）。
+ * 例外はフォルダからの取り込みで仮に入れた題名と「不明」（`provisionalValues.ts`）で、既定モードでも置き換える。
  */
 
 // **Prisma 型をそのまま持ち込まない最小の入力形**（`contentMapper/shared.ts` と同じ方針）。
@@ -54,7 +57,8 @@ export interface BasicInfoCurrent {
 function buildBasicInfoChanges(
   patch: MetadataPatch,
   current: BasicInfoCurrent,
-  overwrite: boolean
+  overwrite: boolean,
+  isTitleProvisional: boolean
 ): {
   update: ContentUpdateBody;
   changes: PlanChange[];
@@ -63,7 +67,11 @@ function buildBasicInfoChanges(
   const changes: PlanChange[] = [];
   if (patch.title !== undefined) {
     update.title = patch.title;
-    changes.push({ key: 'title', value: patch.title, ...replaceInfo(overwrite, current.title) });
+    changes.push({
+      key: 'title',
+      value: patch.title,
+      ...replaceInfo(overwrite || isTitleProvisional, current.title)
+    });
   }
   if (patch.publisherName !== undefined) {
     update.purchase = { publisher: { id: patch.publisherId ?? null, name: patch.publisherName } };
@@ -151,6 +159,35 @@ function buildAssignmentChanges(
   return { update, changes };
 }
 
+/** 「不明」の持ち主の置き換え。作者だったときは、クレジットに残る「不明」の行も外す */
+function buildOwnerReplacement(
+  { side, id, name, route, unknownAuthorId }: OwnerReplacement,
+  patch: MetadataPatch,
+  content: AssignmentEntry
+): { update: ContentUpdateBody; change: PlanChange } {
+  const change: PlanChange = {
+    key: 'publisher',
+    value: name,
+    ...replaceInfo(true, UNKNOWN_OWNER_NAME)
+  };
+  if (route === 'purchase') return { update: { purchase: { [side]: { id, name } } }, change };
+  const credits =
+    patch.creators ??
+    content.contentCreatorAssignments.map((a) => ({
+      id: a.creatorId,
+      name: a.creator.name,
+      roleId: a.creatorTypeId
+    }));
+  return {
+    update: {
+      [route]: { authorName: name, ...(id === null ? {} : { authorId: id }) },
+      creators: credits.filter((credit) => credit.id !== unknownAuthorId),
+      creatorMode: 'overwrite'
+    },
+    change
+  };
+}
+
 /** 紹介文。Content.description へ書く（既存の本文があれば置き換える） */
 function buildDescriptionChange(
   patch: MetadataPatch,
@@ -202,6 +239,7 @@ export interface BuildPlanChangesParams {
   hasPaidPrice: boolean;
   /** thumbnail の replaces 判定に使う作品の現在値 */
   hasThumbnail: boolean;
+  provisional: ProvisionalState;
 }
 
 export interface PlanChangesResult {
@@ -224,10 +262,21 @@ export function buildPlanChanges(params: BuildPlanChangesParams): PlanChangesRes
     collectedThumbnailPath,
     options,
     hasPaidPrice,
-    hasThumbnail
+    hasThumbnail,
+    provisional
   } = params;
-  const basic = buildBasicInfoChanges(patch, current, options.overwrite);
+  const basic = buildBasicInfoChanges(
+    patch,
+    current,
+    options.overwrite,
+    provisional.title !== null
+  );
   const assignments = buildAssignmentChanges(patch, content);
+  // 上書きモードでサークルを書くときは、そちらで置き換わる
+  const owner =
+    provisional.owner !== null && options.fields.publisher && patch.publisherName === undefined
+      ? buildOwnerReplacement(provisional.owner, patch, content)
+      : null;
   const price = buildPriceChanges(patch, metadataPurchase, content, options, hasPaidPrice);
   const description = buildDescriptionChange(patch, content.description, options.overwrite);
   const thumbnail = buildThumbnailChange(
@@ -238,15 +287,16 @@ export function buildPlanChanges(params: BuildPlanChangesParams): PlanChangesRes
   );
 
   return {
-    update: { ...basic.update, ...assignments.update },
+    update: { ...basic.update, ...assignments.update, ...owner?.update },
     changes: [
       ...basic.changes,
+      ...(owner === null ? [] : [owner.change]),
       ...assignments.changes,
       ...price.changes,
       ...description.changes,
       ...thumbnail.changes
     ],
-    notes: price.notes,
+    notes: [...price.notes, ...(options.fields.publisher ? provisional.notes : [])],
     paid: price.paid,
     list: price.list,
     description: description.description,

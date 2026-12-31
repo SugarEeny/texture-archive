@@ -45,10 +45,18 @@ export interface MasterCsvRowError {
   message: string;
 }
 
+/** ID で指しているレコードと、その名前 */
+export interface MasterCsvRef {
+  id: number;
+  name: string;
+}
+
 export interface MasterCsvDiffField {
   column: string;
   before: string;
   after: string;
+  /** 他のレコードを ID で指す列だけに付く。`before` / `after` の ID を名前つきにしたもの（表示用） */
+  refs?: { before: MasterCsvRef[]; after: MasterCsvRef[] };
 }
 
 export interface MasterCsvDiffRow {
@@ -57,6 +65,16 @@ export interface MasterCsvDiffRow {
   /** 人が行を見分けるための表示名（タグなら title） */
   label: string;
   fields: MasterCsvDiffField[];
+}
+
+/** 登録済みのものと同じなので取り込まない、新規の行（id が空） */
+export interface MasterCsvSkippedRow {
+  line: number;
+  /** CSV の行の名前 */
+  label: string;
+  /** `same` = 同じものが登録済み / `alias` = その名前が別名として登録済み */
+  reason: 'same' | 'alias';
+  existing: MasterCsvRef;
 }
 
 export interface MasterCsvSummary {
@@ -76,8 +94,10 @@ export interface MasterCsvPlanDto {
   changedColumnCounts: Record<string, number>;
   errors: MasterCsvRowError[];
   warnings: MasterCsvRowError[];
+  /** 登録済みなので飛ばす新規の行。件数だけでなく全部返す（何が入らなかったのかを見せる） */
+  skipped: MasterCsvSkippedRow[];
   ignoredColumns: string[];
-  /** CSV が名指しした既存行の指紋。取り込みは下見で得たこれを送り返す */
+  /** CSV が名指しした既存行（スキップの相手を含む）の指紋。取り込みは下見で得たこれを送り返す */
   baseline: string;
   /** 取り込みで作ったバックアップのファイル名（下見では null） */
   backupFile: string | null;
@@ -94,7 +114,8 @@ export const MASTER_CSV_LIMITS = {
   maxDiffRows: 200,
   maxTitleLength: 200,
   maxAliasLength: 100,
-  maxAliasesPerRow: 50,
+  /** 衣装のタグは `キャラ(衣装)` を対象のキャラの分だけ別名に持つので、数百になる */
+  maxAliasesPerRow: 500,
   maxParentsPerRow: 50
 } as const;
 

@@ -25,11 +25,13 @@ import { registerSitePublisherRememberRoutes } from './sitePublishersRemember';
 import { registerPaymentProposalRoutes } from './paymentProposals';
 import { registerCreatorProfileDetailRoutes } from './creatorProfileDetail';
 import { registerCreatorInboxRoutes } from './creators';
+import { registerSameCreatorRoutes } from './sameCreators';
 import { registerCreatorsDeleteRoutes } from './creatorsDelete';
 import { registerPaymentsKeepOpenRoutes } from './paymentsKeepOpen';
 import { registerPaymentsImportRoutes } from './paymentsImport';
 import { registerPayeeCreatorRememberRoutes } from './payeeCreatorsRemember';
 import { registerPaymentsSkipRoutes } from './paymentsSkip';
+import { registerTagInboxRoutes } from './tags';
 import { registerAttachRoutes } from './attach';
 import { registerApplyRoutes } from './apply';
 import { registerCandidatesRoute } from './candidates';
@@ -122,6 +124,7 @@ export function createInboxRouter(
   registerPublisherInboxRoutes(router, db, dataDir);
   registerCreatorProfileDetailRoutes(router, db, dataDir);
   registerCreatorInboxRoutes(router, db, dataDir);
+  registerSameCreatorRoutes(router, db);
   registerCreatorsDeleteRoutes(router, db, dataDir);
   registerPaymentProposalRoutes(router, db, dataDir);
   registerPaymentsImportRoutes(router, db, { dataDir });
@@ -129,6 +132,7 @@ export function createInboxRouter(
   registerSitePublisherRememberRoutes(router, db, dataDir);
   registerPaymentsSkipRoutes(router, db);
   registerPaymentsKeepOpenRoutes(router, db, { dataDir });
+  registerTagInboxRoutes(router, db);
   registerAttachRoutes(router, db);
   registerApplyRoutes(router, db, dataDir, registry);
 

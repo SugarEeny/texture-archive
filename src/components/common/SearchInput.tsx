@@ -7,7 +7,9 @@ import { isImeKeyEvent } from '@/utils/imeGuard';
 interface SearchInputProps {
   value: string;
   onChange: (value: string) => void;
+  /** 押して検索する欄だけが渡す。無ければ、虫眼鏡はボタンではなく目印になる */
   onSearch?: () => void;
+  /** × を押したときに、文字を消す以外のこともする欄だけが渡す */
   onClear?: () => void;
   onFocus?: () => void;
   onBlur?: () => void;
@@ -64,22 +66,30 @@ export function SearchInput({
           variant='ghost'
           size='icon'
           aria-label='クリア'
-          onClick={onClear}
+          onClick={onClear ?? (() => onChange(''))}
           className='h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground'
         >
           <X size={13} />
         </Button>
       )}
-      <div className='w-px h-5 bg-border shrink-0' />
-      <Button
-        variant='ghost'
-        size='icon'
-        aria-label='検索'
-        onClick={onSearch}
-        className='h-9 w-9 rounded-none shrink-0 text-muted-foreground hover:text-foreground'
-      >
-        <Search size={15} />
-      </Button>
+      {onSearch ? (
+        <>
+          <div className='w-px h-5 bg-border shrink-0' />
+          <Button
+            variant='ghost'
+            size='icon'
+            aria-label='検索'
+            onClick={onSearch}
+            className='h-9 w-9 rounded-none shrink-0 text-muted-foreground hover:text-foreground'
+          >
+            <Search size={15} />
+          </Button>
+        </>
+      ) : (
+        <span aria-hidden className='flex h-9 w-9 shrink-0 items-center justify-center'>
+          <Search size={15} className='text-muted-foreground' />
+        </span>
+      )}
     </div>
   );
 }

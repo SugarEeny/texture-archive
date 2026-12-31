@@ -40,8 +40,8 @@ describe('defaultPlanCreatorId', () => {
       defaultPlanCreatorId(item({ creator: { id: 5, name: 'x' }, creatorCandidates: [cand(9)] }))
     ).toBe(5);
   });
-  it('候補がちょうど 1 件ならそれ、0 件・2 件以上は null', () => {
-    expect(defaultPlanCreatorId(item({ creatorCandidates: [cand(9)] }))).toBe(9);
+  it('サーバーが決めていなければ、候補が 1 件でも人に選ばせる', () => {
+    expect(defaultPlanCreatorId(item({ creatorCandidates: [cand(9)] }))).toBeNull();
     expect(defaultPlanCreatorId(item())).toBeNull();
     expect(defaultPlanCreatorId(item({ creatorCandidates: [cand(1), cand(2)] }))).toBeNull();
   });

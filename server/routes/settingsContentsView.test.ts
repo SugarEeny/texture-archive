@@ -166,6 +166,16 @@ describe('PUT /api/settings/contents-view', () => {
     expect(put.body.thumbnailFit).toBe('cover');
   });
 
+  it('切り抜く位置を保存でき、省略した PUT は center で補完され、未知の値は 400', async () => {
+    const put = (body: object) =>
+      request(app)
+        .put('/api/settings/contents-view')
+        .send({ ...validView, ...body });
+    expect((await put({ thumbnailPosition: 'top' })).body.thumbnailPosition).toBe('top');
+    expect((await put({})).body.thumbnailPosition).toBe('center');
+    expect((await put({ thumbnailPosition: 'bottom' })).status).toBe(400);
+  });
+
   it('表示形式（tile）を保存し読み返せる', async () => {
     const put = await request(app)
       .put('/api/settings/contents-view')

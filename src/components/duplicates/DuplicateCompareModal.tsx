@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tag } from '@/components/common/Tag';
 import { UnifiedModal } from '@/components/UnifiedModal';
+import { ModalScrollLayout } from '@/components/common/ModalScrollLayout';
 import { PanelSliderLayout } from '@/components/add-purchase/PanelSliderLayout';
 import { useDuplicateCompare, type DuplicateMode } from '@/hooks/useDuplicateCompare';
 import { DUPLICATE_KIND_LABEL, formatMatchSummary } from '@/utils/duplicatePlan';
@@ -48,110 +49,122 @@ export function DuplicateCompareModal({ pair, open, onOpenChange, onDone }: Prop
         onOpenChange={onOpenChange}
         // 誤操作で閉じると選び直しになるうえ、undo の無い操作なので背景クリックでは閉じない
         closeOnBackdropClick={false}
-        className='@container max-h-[85vh] w-full max-w-3xl overflow-y-auto p-6'
+        className='@container flex max-h-[85vh] w-full max-w-3xl flex-col'
       >
-        <div role='alertdialog' aria-modal='true' className='flex flex-col gap-4'>
-          <div>
-            <h2 className='text-lg font-semibold'>重複の統合</h2>
-            <div className='mt-1 flex flex-wrap items-center gap-2'>
-              <Tag>{DUPLICATE_KIND_LABEL[pair.kind]}</Tag>
-              {pair.samePlatform ? (
-                <Tag>同一プラットフォーム</Tag>
-              ) : (
-                <Tag variant='accent'>
-                  別プラットフォーム {pair.a.platformName ?? '未設定'} ↔{' '}
-                  {pair.b.platformName ?? '未設定'}
-                </Tag>
+        <ModalScrollLayout
+          role='alertdialog'
+          aria-modal='true'
+          footer={
+            <div className='flex flex-col gap-2'>
+              {s.error !== null && (
+                <p role='alert' className='text-xs text-destructive'>
+                  {s.error}
+                </p>
               )}
-              <span
-                data-testid='duplicate-compare-reason'
-                className='text-xs text-muted-foreground'
-              >
-                {formatMatchSummary(pair)}
-              </span>
+
+              <div className='flex justify-end gap-2'>
+                <Button variant='ghost' onClick={handleClose} disabled={s.isApplying}>
+                  キャンセル
+                </Button>
+                <Button
+                  variant='outline'
+                  onClick={() => void s.runPreview()}
+                  disabled={!s.canPreview}
+                >
+                  下見
+                </Button>
+                {/* 確認ダイアログ側の「実行する」とは別の文言なので名前は衝突しない */}
+                <Button variant='destructive' onClick={s.openConfirm} disabled={!s.canApply}>
+                  実行
+                </Button>
+              </div>
             </div>
-          </div>
+          }
+        >
+          <div className='flex flex-col gap-4'>
+            <div>
+              <h2 className='text-lg font-semibold'>重複の統合</h2>
+              <div className='mt-1 flex flex-wrap items-center gap-2'>
+                <Tag>{DUPLICATE_KIND_LABEL[pair.kind]}</Tag>
+                {pair.samePlatform ? (
+                  <Tag>同一プラットフォーム</Tag>
+                ) : (
+                  <Tag variant='accent'>
+                    別プラットフォーム {pair.a.platformName ?? '未設定'} ↔{' '}
+                    {pair.b.platformName ?? '未設定'}
+                  </Tag>
+                )}
+                <span
+                  data-testid='duplicate-compare-reason'
+                  className='text-xs text-muted-foreground'
+                >
+                  {formatMatchSummary(pair)}
+                </span>
+              </div>
+            </div>
 
-          <PanelSliderLayout
-            leftLabel='左の作品'
-            rightLabel='右の作品'
-            rightCount={0}
-            left={
-              <DuplicateSideCard
-                brief={pair.a}
-                kept={s.keepId === pair.a.id}
-                disabled={s.busy}
-                onSelectKeep={s.selectKeep}
-              />
-            }
-            right={
-              <DuplicateSideCard
-                brief={pair.b}
-                kept={s.keepId === pair.b.id}
-                disabled={s.busy}
-                onSelectKeep={s.selectKeep}
-              />
-            }
-          />
-
-          <div>
-            <p className='mb-2 text-sm font-medium'>方法</p>
-            <DuplicateChoiceGroup
-              label='方法'
-              value={s.mode}
-              choices={MODE_CHOICES}
-              disabled={s.busy}
-              onChange={s.selectMode}
+            <PanelSliderLayout
+              leftLabel='左の作品'
+              rightLabel='右の作品'
+              rightCount={0}
+              left={
+                <DuplicateSideCard
+                  brief={pair.a}
+                  kept={s.keepId === pair.a.id}
+                  disabled={s.busy}
+                  onSelectKeep={s.selectKeep}
+                />
+              }
+              right={
+                <DuplicateSideCard
+                  brief={pair.b}
+                  kept={s.keepId === pair.b.id}
+                  disabled={s.busy}
+                  onSelectKeep={s.selectKeep}
+                />
+              }
             />
-            <p className='mt-1 text-xs text-muted-foreground'>{MODE_HELP[s.mode]}</p>
-          </div>
 
-          {s.mode === 'link' && (
-            <DuplicateLinkOptions
-              progress={s.progress}
-              bookmarks={s.bookmarks}
-              fileCountMismatch={fileCountMismatch}
-              disabled={s.busy}
-              onProgressChange={s.setProgress}
-              onBookmarksChange={s.setBookmarks}
-            />
-          )}
-
-          {s.mode === 'merge' &&
-            (s.mergePreview !== null && s.mergePreview.ok ? (
-              <DuplicateMergeDiffList
-                diff={s.mergePreview.diff}
-                adopt={s.adopt}
+            <div>
+              <p className='mb-2 text-sm font-medium'>方法</p>
+              <DuplicateChoiceGroup
+                label='方法'
+                value={s.mode}
+                choices={MODE_CHOICES}
                 disabled={s.busy}
-                onChoose={s.chooseAdopt}
+                onChange={s.selectMode}
               />
-            ) : (
-              <p className='text-xs text-muted-foreground'>
-                下見をすると、項目ごとにどちらの値を採るか選べます。
-              </p>
-            ))}
+              <p className='mt-1 text-xs text-muted-foreground'>{MODE_HELP[s.mode]}</p>
+            </div>
 
-          <DuplicatePreviewSummary linkPreview={s.linkPreview} mergePreview={s.mergePreview} />
+            {s.mode === 'link' && (
+              <DuplicateLinkOptions
+                progress={s.progress}
+                bookmarks={s.bookmarks}
+                fileCountMismatch={fileCountMismatch}
+                disabled={s.busy}
+                onProgressChange={s.setProgress}
+                onBookmarksChange={s.setBookmarks}
+              />
+            )}
 
-          {s.error !== null && (
-            <p role='alert' className='text-xs text-destructive'>
-              {s.error}
-            </p>
-          )}
+            {s.mode === 'merge' &&
+              (s.mergePreview !== null && s.mergePreview.ok ? (
+                <DuplicateMergeDiffList
+                  diff={s.mergePreview.diff}
+                  adopt={s.adopt}
+                  disabled={s.busy}
+                  onChoose={s.chooseAdopt}
+                />
+              ) : (
+                <p className='text-xs text-muted-foreground'>
+                  下見をすると、項目ごとにどちらの値を採るか選べます。
+                </p>
+              ))}
 
-          <div className='flex justify-end gap-2'>
-            <Button variant='ghost' onClick={handleClose} disabled={s.isApplying}>
-              キャンセル
-            </Button>
-            <Button variant='outline' onClick={() => void s.runPreview()} disabled={!s.canPreview}>
-              下見
-            </Button>
-            {/* 確認ダイアログ側の「実行する」とは別の文言なので名前は衝突しない */}
-            <Button variant='destructive' onClick={s.openConfirm} disabled={!s.canApply}>
-              実行
-            </Button>
+            <DuplicatePreviewSummary linkPreview={s.linkPreview} mergePreview={s.mergePreview} />
           </div>
-        </div>
+        </ModalScrollLayout>
       </UnifiedModal>
 
       <DuplicateApplyConfirmDialog

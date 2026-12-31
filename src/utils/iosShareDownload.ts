@@ -50,7 +50,11 @@ export function toAbsoluteUrl(url: string): string {
  *
  * iOS は readonly の textarea を `select()` しても選択が成立せずコピーされない（実機で確認）。
  * 編集可能（contentEditable）にして Range で選択し、setSelectionRange で範囲を確定させる。
- * 文字は 16px にして、iOS がフォーカスで拡大しないようにする。それでも失敗し得るので、
+ * 文字は 16px にして、iOS がフォーカスで拡大しないようにする。
+ *
+ * ダイアログの中ではフォーカスが閉じ込められ、外に置いた textarea の選択が成立しない。それでも
+ * `execCommand` は true を返し、何も写らないまま成功に見える（Chrome で確認）。選択に頼らず、
+ * `copy` イベントで値を直接渡す。それでも失敗し得るので、
  * 呼び出し側は失敗時に URL を手で写せる欄を出す
  */
 export function copyTextFallback(text: string): boolean {
@@ -64,6 +68,12 @@ export function copyTextFallback(text: string): boolean {
   textarea.style.opacity = '0';
   textarea.style.fontSize = '16px';
   document.body.appendChild(textarea);
+  const handleCopy = (event: ClipboardEvent) => {
+    if (!event.clipboardData) return;
+    event.clipboardData.setData('text/plain', text);
+    event.preventDefault();
+  };
+  document.addEventListener('copy', handleCopy, true);
   try {
     const range = document.createRange();
     range.selectNodeContents(textarea);
@@ -75,6 +85,7 @@ export function copyTextFallback(text: string): boolean {
   } catch {
     return false;
   } finally {
+    document.removeEventListener('copy', handleCopy, true);
     textarea.remove();
   }
 }

@@ -95,6 +95,7 @@ export function CreatorFormDialog({
         onOpenChange(next);
       }}
       title={title}
+      recordId={initialValues?.id}
       fields={FIELDS}
       initialValues={
         initialValues

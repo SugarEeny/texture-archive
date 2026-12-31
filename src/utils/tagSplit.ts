@@ -11,6 +11,17 @@ const BRACKET_PAIRS = new Map<string, string>([
   ['［', '］']
 ]);
 
+/**
+ * 括弧の中から新しく作るタグに付けるカテゴリー。「キャラと分けて付ける」（`autoSplit`）が
+ * ちょうど 1 つのときだけ決まり、複数あれば決めない。
+ */
+export function findCostumeCategory<T extends { autoSplit: boolean }>(
+  categories: readonly T[]
+): T | null {
+  const costumes = categories.filter((c) => c.autoSplit);
+  return costumes.length === 1 ? costumes[0] : null;
+}
+
 export type SplitSuggestion = { base: string; inner: string[] };
 
 type ScanResult = { outside: string; inner: string[] };
